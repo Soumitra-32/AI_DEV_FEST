@@ -26,7 +26,7 @@ from pydantic import TypeAdapter
 
 from ..config import Settings, get_settings
 from ..deps import CurrentUser
-from ..schemas import ConsistencySignalResponse
+from ..schemas import ConsistencySignalResponse, Language
 from ..services import signal_service
 
 router = APIRouter(tags=["credit-readiness"])
@@ -42,7 +42,7 @@ _response_adapter = TypeAdapter(ConsistencySignalResponse)
 def get_credit_readiness(
     user_id: CurrentUser,
     settings: Annotated[Settings, Depends(get_settings)],
-    language: str = "bn",
+    language: Language = "bn",
 ) -> ConsistencySignalResponse:
     """The caller's consistency band. Never a score, never a lending decision."""
     if not settings.feature_signal:

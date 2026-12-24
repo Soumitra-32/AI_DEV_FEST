@@ -21,17 +21,13 @@ What this service is careful about:
 """
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import Any
 
 from backend.data import features as user_features
 from backend.ml import evaluate as forecast_evaluate
 from backend.ml import signal as ml_signal
-
-logger = logging.getLogger("shonchoy.signal_service")
-
-DEFAULT_WINDOW_DAYS = 90
+from backend.rules import bangla
 
 #: How each SHAP factor is described to a person, in Bangla and English.
 #: The model supplies the feature, the direction and the size; the sentence is
@@ -114,11 +110,14 @@ def _plain_language(feature: str, magnitude: float, row: dict[str, float], langu
     if template is None:
         template = FACTOR_LANGUAGE.get(feature, {}).get("en", "{feature} ({value})")
     value = row.get(feature, magnitude)
-    if isinstance(value, float) and abs(value) < 10:
+    if "_share_" in feature:
+        shown = f"{float(value) * 100:.1f}%"
+    elif isinstance(value, float) and abs(value) < 10:
         shown = f"{value:.2f}".rstrip("0").rstrip(".")
     else:
         shown = f"{float(value):,.0f}"
-    return template.format(value=shown, feature=feature)
+    sentence = template.format(value=shown, feature=feature)
+    return bangla.digits(sentence) if language == "bn" else sentence
 
 
 def _factors(raw: list[dict[str, Any]], row: dict[str, float], language: str) -> list[dict[str, Any]]:
@@ -141,12 +140,12 @@ def _improvements(band: str, language: str = "bn") -> list[str]:
     table: dict[str, dict[str, list[str]]] = {
         "Building": {
             "bn": [
-                "একটি ছোট লক্ষ্য দিয়ে শুরু করুন, যেটা বাদ পড়তে পারে",
+                "একটি ছোট লক্ষ্য দিয়ে শুরু করুন, যেটা সহজে পূরণ করা যায়",
                 "মাসে এক-দুইবার ক্যাশ-আউটের বদলে অ্যাপ ট্রান্সফার ব্যবহার করুন",
                 "মাস শেষের ৩-৪ দিনের বড় খরচ আগেই সাজিয়ে নিন",
             ],
             "en": [
-                "Start with a goal small enough to miss",
+                "Start with a goal small enough to reach",
                 "Use an app transfer instead of one or two cash-outs a month",
                 "Line up the large month-end payments a few days early",
             ],
@@ -195,6 +194,7 @@ def build_signal(
 
     directory = artifact_dir if artifact_dir is not None else ml_signal.ARTIFACT_DIR
     prediction = ml_signal.predict(rows, directory)
+    meta = ml_signal.load_meta(directory)
 
     shap = None
     if prediction is None:
@@ -211,10 +211,9 @@ def build_signal(
         if loaded is not None:
             model, scaler = loaded
             shap = ml_signal.shap_explanation(
-                model, scaler, row, bands=ml_signal.DEFAULT_BANDS
+                model, scaler, row, bands=ml_signal.bands_from_meta(meta)
             )
 
-    meta = ml_signal.load_meta(directory)
     # ``signal_meta.json`` is written by ``train()``, which fits on the train split
     # and therefore never sees an AUC -- that needs held-out labels. The measured
     # value lives in the evaluation ``train_all.py`` wrote, so read it from there

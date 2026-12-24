@@ -69,12 +69,6 @@ PARAMS: dict[str, Any] = {
     "solver": "lbfgs",
 }
 
-#: Features where a bigger number plainly means "more stable".
-HIGHER_IS_STABLE = frozenset(
-    {"income_days_per_month", "balance_mean_bdt", "balance_min_bdt", "months_observed"}
-)
-
-
 def band_for(probability: float, bands: Sequence[tuple[float, str]] = DEFAULT_BANDS) -> str:
     """Map a probability to a band using the given cut-offs."""
     for cutoff, name in bands:
@@ -122,12 +116,14 @@ def _labeled(features: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
     return merged
 
 
-def _bands_from_meta(meta: Mapping[str, Any]) -> list[tuple[float, str]]:
+def bands_from_meta(meta: Mapping[str, Any]) -> list[tuple[float, str]]:
     """The cut-offs stored with the artifact, falling back to the defaults."""
     raw = meta.get("bands")
     if not raw:
         return list(DEFAULT_BANDS)
     return [(float(cutoff), str(name)) for cutoff, name in raw]
+
+
 def _sign_conflicts(
     model: Any,
     train_rows: pd.DataFrame,
@@ -487,7 +483,7 @@ def load_meta(artifact_dir: str | Path = ARTIFACT_DIR) -> dict[str, Any]:
         return {}
 
 
-def _shap(model: Any, scaler: Any, scaled: np.ndarray) -> tuple[np.ndarray, float]:
+def _shap(model: Any, scaled: np.ndarray) -> tuple[np.ndarray, float]:
     """Exact SHAP values and the base log-odds, for a linear model.
 
     For a linear model the SHAP value *is* the exact decomposition, so there is
@@ -577,7 +573,7 @@ def shap_explanation(
     """
     values = [list(feature_mapping(row).values())]
     scaled = scaler.transform(build_matrix(pd.DataFrame(values, columns=FEATURE_COLUMNS)))
-    contributions, base = _shap(model, scaler, scaled)
+    contributions, base = _shap(model, scaled)
     log_odds = float(base + contributions[0].sum())
 
     ranked = sorted(
@@ -585,15 +581,13 @@ def shap_explanation(
     )
     features: list[dict[str, Any]] = []
     for rank, (name, value) in enumerate(ranked, start=1):
-        higher_is_stable = name in HIGHER_IS_STABLE
-        # "Improves" means "moves towards stable", not "a bigger number is nicer",
-        # so the direction has to be read per feature.
-        improving = value > 0 if higher_is_stable else value < 0
         features.append(
             {
                 "feature": name,
                 "contribution": round(float(value), 4),
-                "direction": "improves" if improving else "weakens",
+                # Contributions are log-odds of the stable class, so the sign alone
+                # says which way this user was moved, whatever the feature measures.
+                "direction": "improves" if value > 0 else "weakens",
                 "rank": rank,
             }
         )
@@ -651,7 +645,7 @@ def predict(
     if not is_plausible(feature_mapping(features.iloc[0])):
         return None
     model, scaler = loaded
-    bands = _bands_from_meta(load_meta(artifact_dir))
+    bands = bands_from_meta(load_meta(artifact_dir))
 
     probability = float(model.predict_proba(scaler.transform(build_matrix(features)))[0, 1])
     return SignalPrediction(
@@ -678,7 +672,7 @@ def predict_bands(
     if loaded is None or features is None or features.empty:
         return None
     model, scaler = loaded
-    bands = _bands_from_meta(load_meta(artifact_dir))
+    bands = bands_from_meta(load_meta(artifact_dir))
     probabilities = model.predict_proba(scaler.transform(build_matrix(features)))[:, 1]
     return pd.DataFrame(
         {
@@ -757,7 +751,7 @@ def shap_importance(
         return None
     model, scaler = loaded
     scaled = scaler.transform(build_matrix(features))
-    contributions, base = _shap(model, scaler, scaled)
+    contributions, base = _shap(model, scaled)
     mean_abs = np.abs(contributions).mean(axis=0)
     mean_signed = contributions.mean(axis=0)
 
@@ -768,11 +762,7 @@ def shap_importance(
             "feature": FEATURE_COLUMNS[index],
             "mean_abs_contribution": round(float(mean_abs[index]), 4),
             "mean_contribution": round(float(mean_signed[index]), 4),
-            "direction": (
-                "improves"
-                if (mean_signed[index] > 0) == (FEATURE_COLUMNS[index] in HIGHER_IS_STABLE)
-                else "weakens"
-            ),
+            "direction": "improves" if mean_signed[index] > 0 else "weakens",
             "rank": rank,
         }
         for rank, index in enumerate(order[:limit], start=1)
@@ -850,7 +840,6 @@ def evaluate(
     labels: pd.DataFrame,
     splits: Optional[pd.DataFrame] = None,
     artifact_dir: str | Path = ARTIFACT_DIR,
-    seed: int = 7,
 ) -> dict[str, Any]:
     """Held-out AUC for the model and for a real baseline.
 
