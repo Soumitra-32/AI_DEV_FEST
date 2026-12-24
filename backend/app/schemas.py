@@ -16,6 +16,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from backend.rules import savings_solver
+
 SourceType = Literal["rule", "model", "template", "llm"]
 Language = Literal["bn", "en"]
 ActionType = Literal["reduce", "delay", "switch", "do_nothing"]
@@ -53,12 +55,12 @@ class Provenance(BaseModel):
     assumption: str = Field(description="What we assumed to get there")
     explanation: str = Field(description="Why, in plain language")
     source: SourceType = Field(default="rule", description="rule | model | template | llm")
-
-
-class ErrorResponse(BaseModel):
-    """Uniform error body."""
-
-    detail: str
+    code: Optional[str] = Field(
+        default=None, description="Which explanation applies, for clients that write their own copy"
+    )
+    params: Dict[str, float] = Field(
+        default_factory=dict, description="The numbers the explanation quotes"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +70,6 @@ class DatabaseInfo(BaseModel):
     """What the API can see of the generated dataset."""
 
     available: bool
-    path: str
     users: int = 0
     transactions: int = 0
     generated_at: Optional[str] = None
@@ -115,16 +116,25 @@ class ForecastRequest(BaseModel):
         description="ISO date placing the window: only history on or before "
         "this date is used, so the outlook can cover month-end days 28-31",
     )
+    window: Literal["latest", "month_end"] = Field(
+        default="latest",
+        description="month_end opens the window on the last recorded 28th; as_of wins when both are set",
+    )
 
 
 class DayForecast(BaseModel):
     date: date
     predicted_inflow_bdt: float
     predicted_outflow_bdt: float
-    predicted_net_bdt: float
+    predicted_fee_bdt: float = 0.0
+    predicted_net_bdt: float = Field(description="Inflow minus outflow minus fees")
     predicted_balance_bdt: Optional[float] = Field(
         default=None, description="Expected wallet balance at the end of the day"
     )
+    balance_low_bdt: Optional[float] = Field(
+        default=None, description="Lower edge of the calibrated range for that balance"
+    )
+    balance_high_bdt: Optional[float] = None
     is_pressure_day: bool = False
     pressure_reason: Optional[str] = None
 
@@ -157,6 +167,30 @@ class ForecastMetrics(BaseModel):
     net_source: Optional[Literal["model", "difference", "anchor"]] = None
 
 
+class SafeToSpend(BaseModel):
+    """Money free on top of usual spending, keeping the safety buffer intact."""
+
+    amount_bdt: float = Field(ge=0)
+    lowest_balance_bdt: float
+    lowest_date: date
+    safety_buffer_bdt: float
+    horizon_days: int
+    basis: Literal["range", "forecast"] = Field(
+        description="range = the cautious edge of the calibrated range; forecast = the single line"
+    )
+
+
+class ForecastRange(BaseModel):
+    """How the range behaves on held-out users: promised next to measured."""
+
+    target_coverage_pct: float
+    measured_coverage_pct: float
+    floor_held_pct: float = Field(
+        description="How often the balance stayed above the floor safe-to-spend relies on"
+    )
+    test_users: int
+
+
 class ForecastResponse(BaseModel):
     user_id: str
     horizon_days: int
@@ -175,6 +209,13 @@ class ForecastResponse(BaseModel):
     )
     days: List[DayForecast] = Field(default_factory=list)
     pressure_days: List[date] = Field(default_factory=list)
+    opening_balance_bdt: Optional[float] = None
+    safety_buffer_bdt: Optional[float] = None
+    safe_to_spend: Optional[SafeToSpend] = None
+    range: Optional[ForecastRange] = None
+    month_end_lift_pct: float = Field(
+        default=0.0, description="Extra daily spending from the 28th on, when past months repeat it"
+    )
     drivers: List[Driver] = Field(default_factory=list)
     metrics: Optional[ForecastMetrics] = None
     provenance: Provenance
@@ -185,18 +226,21 @@ class ForecastResponse(BaseModel):
 # ---------------------------------------------------------------------------
 class SavingsPlanRequest(BaseModel):
     goal_bdt: float = Field(gt=0, le=10_000_000, description="Target amount in taka")
-    months: int = Field(ge=1, le=36)
-    goal_label: Optional[str] = Field(default=None, description="Optional goal text from the user")
+    months: int = Field(ge=1, le=savings_solver.MAX_MONTHS)
 
 
 class TradeOffOption(BaseModel):
+    kind: Literal["smaller_goal", "longer_time", "spending_lever"]
+    code: Literal["no_room", "fits", "reduce_to", "extend_to", "free_up"]
     action: ActionType
     title: str
     description: str
     months: Optional[int] = None
     target_bdt: Optional[float] = None
     monthly_amount_bdt: Optional[float] = None
-    monthly_effect_bdt: Optional[float] = None
+    monthly_effect_bdt: Optional[float] = Field(
+        default=None, description="Taka a month to free up, for the spending option"
+    )
 
 
 class DoNothingOutcome(BaseModel):
@@ -213,6 +257,7 @@ class SavingsPlanResponse(BaseModel):
     required_monthly_bdt: float
     forecasted_surplus_bdt: float
     safety_buffer_bdt: float
+    buffer_monthly_bdt: float = Field(description="The safety buffer spread over the plan's months")
     feasible_monthly_bdt: float
     arithmetic: List[str] = Field(
         default_factory=list, description="Step-by-step rule trace of the solver"
@@ -251,26 +296,43 @@ class AnomalyItem(BaseModel):
     timestamp: datetime
     amount_bdt: float
     channel: str
+    channel_key: str
     category: str
     anomaly_type: Optional[str] = Field(default=None, description="Ground-truth type when known")
     score: Optional[float] = Field(default=None, description="Model score, higher = odder")
     reason: str = Field(description="Which feature deviated from this user's own norm")
-    suggested_action: ActionType = "reduce"
+    reason_code: Literal[
+        "possible_splitting",
+        "large_merchant_payment",
+        "rapid_repeat",
+        "off_hours",
+        "large_amount",
+        "unusual_timing",
+    ]
+    reason_params: Dict[str, float | str] = Field(default_factory=dict)
+    suggested_action: ActionType = "do_nothing"
     suggested_channel: Optional[str] = None
+    suggested_channel_key: Optional[str] = None
 
 
 class FeeSwitchSuggestion(BaseModel):
     cash_out_count: int
     cash_out_volume_bdt: float
+    cash_out_rate_pct: float = Field(description="The simulated cash-out fee rate")
     fee_paid_bdt: float
+    window_days: int
     alternative_channel: str
+    alternative_channel_key: str
     alternative_fee_bdt: float
     potential_saving_bdt: float
     adoption_range: str = Field(
         default="20%-50%", description="Assumed adoption range, not a measured result"
     )
+    assumed_saving_low_bdt: float
+    assumed_saving_high_bdt: float
     bangla_qr_eligible_count: Optional[int] = None
     bangla_qr_eligible_volume_bdt: Optional[float] = None
+    bangla_qr_cap_bdt: Optional[float] = None
     upay_issuer_incentive_bdt: Optional[float] = None
     bangla_qr_policy: Optional[Dict[str, Any]] = None
     arithmetic: Optional[List[str]] = None
@@ -279,7 +341,11 @@ class FeeSwitchSuggestion(BaseModel):
 class AnomalyResponse(BaseModel):
     user_id: str
     window_days: int
-    items: List[AnomalyItem] = Field(default_factory=list)
+    items: List[AnomalyItem] = Field(
+        default_factory=list, description="Only payments the model flagged, oddest first"
+    )
+    flagged_count: int = 0
+    reviewed_count: int = Field(default=0, description="Payments checked in the window")
     fee_switch: Optional[FeeSwitchSuggestion] = None
     provenance: Provenance
 
@@ -389,6 +455,9 @@ class ExplainResponse(BaseModel):
 class ModelMetric(BaseModel):
     model_name: str
     metric: str
+    flow: Optional[Literal["inflow", "outflow", "net"]] = Field(
+        default=None, description="Which forecast the row scores; null outside the forecast block"
+    )
     value: float
     baseline_name: Optional[str] = None
     baseline_value: Optional[float] = None
@@ -399,8 +468,55 @@ class FairnessRow(BaseModel):
     dimension: Dimension
     group: str
     metric: str
+    band: Optional[ConsistencyBand] = Field(
+        default=None, description="Which consistency band a band_share_pct row counts"
+    )
     value: float
     relative_gap_pct: float
+
+
+class FairnessSummary(BaseModel):
+    """The verdict above the fairness table, so a miss cannot be overlooked."""
+
+    target_gap_pct: float
+    target_met: bool
+    rows: int
+    rows_outside_target: int
+    worst_gap_pct: float
+    min_users_per_group: Optional[int] = None
+    excluded_groups: int = 0
+
+
+class GoalBacktest(BaseModel):
+    """Were the goals each planner said yes to kept up with?
+
+    ``reachable`` counts every tested goal that was within reach, whatever the
+    planner said: the yardstick for both a lucky planner and an over-cautious one.
+    """
+
+    users: int
+    plans: int
+    reachable: int
+    recommended: int
+    reached: int
+    hit_rate_pct: Optional[float] = None
+    naive_recommended: int
+    naive_reached: int
+    naive_hit_rate_pct: Optional[float] = None
+
+
+class RangeMetrics(BaseModel):
+    """Forecast range on held-out users, next to a band that needs no model."""
+
+    target_coverage_pct: float
+    coverage_pct: float
+    target_floor_held_pct: float
+    floor_held_pct: float
+    median_width_bdt: float
+    simple_band_coverage_pct: float
+    simple_band_width_bdt: float
+    test_users: int
+    windows: int
 
 
 class CustomerImpactSummary(BaseModel):
@@ -433,6 +549,9 @@ class MetricsResponse(BaseModel):
     anomaly: List[ModelMetric] = Field(default_factory=list)
     signal: List[ModelMetric] = Field(default_factory=list)
     fairness: List[FairnessRow] = Field(default_factory=list)
+    fairness_summary: Optional[FairnessSummary] = None
+    goal_backtest: Optional[GoalBacktest] = None
+    forecast_range: Optional[RangeMetrics] = None
     impact: List[ModelMetric] = Field(
         default_factory=list,
         description=(
@@ -663,10 +782,46 @@ class GoalTemplatesResponse(BaseModel):
     templates: List[GoalTemplate] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------
+# GET /overview, GET /tips
+# ---------------------------------------------------------------------------
+class CategoryTotal(BaseModel):
+    key: str
+    amount_bdt: float
+
+
+class OverviewResponse(BaseModel):
+    """What happened in the wallet over the last ``window_days`` days."""
+
+    user_id: str
+    window_days: int
+    until: date
+    transactions: int
+    inflow_bdt: float
+    outflow_bdt: float
+    fee_bdt: float
+    left_over_bdt: float = Field(description="Inflow minus outflow minus fees")
+    balance_bdt: float
+    top_categories: List[CategoryTotal] = Field(default_factory=list)
+
+
+class Tip(BaseModel):
+    """One curated tip and the behaviour that selected it."""
+
+    id: str
+    title_en: str
+    title_bn: str
+    body_en: str
+    body_bn: str
+    reason_en: str
+    reason_bn: str
+
+
+class TipsResponse(BaseModel):
+    user_id: str
+    tips: List[Tip] = Field(default_factory=list)
+
+
 FeedbackSummary.model_rebuild()
 CustomerImpactSummary.model_rebuild()
 MetricsResponse.model_rebuild()
-
-
-
-
