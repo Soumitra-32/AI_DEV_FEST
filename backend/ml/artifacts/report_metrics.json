@@ -192,12 +192,73 @@
     "note": "volumes measured on synthetic data; 20-50% adoption is an assumption, not measured"
   },
   "backtest": {
-    "test_users": 75,
-    "required_monthly_bdt": 5000.0,
-    "ai_feasible_users": 0,
-    "ai_hit_rate_given_feasible_pct": 0.0,
-    "ai_false_feasible_rate_pct": 0.0,
-    "naive_false_feasible_rate_pct": 85.3,
-    "note": "simulation on synthetic data; solver buffer = 1 std of monthly net"
+    "status": "ok",
+    "users": 75,
+    "goal_horizon_months": 6,
+    "plans": 450,
+    "reachable": 191,
+    "reachable_pct": 42.44,
+    "ai": {
+      "recommended": 86,
+      "hits": 65,
+      "hit_rate_pct": 75.58
+    },
+    "naive": {
+      "recommended": 149,
+      "hits": 88,
+      "hit_rate_pct": 59.06
+    },
+    "improvement_pct_points": 16.52,
+    "by_goal": [
+      {
+        "income_share_pct": 2.0,
+        "plans": 150,
+        "reachable": 91,
+        "reachable_pct": 60.67,
+        "ai": {
+          "recommended": 48,
+          "hits": 37,
+          "hit_rate_pct": 77.08
+        },
+        "naive": {
+          "recommended": 77,
+          "hits": 50,
+          "hit_rate_pct": 64.94
+        }
+      },
+      {
+        "income_share_pct": 5.0,
+        "plans": 150,
+        "reachable": 61,
+        "reachable_pct": 40.67,
+        "ai": {
+          "recommended": 28,
+          "hits": 22,
+          "hit_rate_pct": 78.57
+        },
+        "naive": {
+          "recommended": 52,
+          "hits": 30,
+          "hit_rate_pct": 57.69
+        }
+      },
+      {
+        "income_share_pct": 10.0,
+        "plans": 150,
+        "reachable": 39,
+        "reachable_pct": 26.0,
+        "ai": {
+          "recommended": 10,
+          "hits": 6,
+          "hit_rate_pct": 60.0
+        },
+        "naive": {
+          "recommended": 20,
+          "hits": 8,
+          "hit_rate_pct": 40.0
+        }
+      }
+    ],
+    "note": "The app's planner is asked at each month end with enough history and checked against the next two months; the naive planner uses the average month and no buffer. Nobody in the simulated data was trying to save, so this shows whether the money was there, not whether a plan helps someone save."
   }
 }

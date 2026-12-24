@@ -14,14 +14,11 @@ reading that must never be wrong.
 """
 from __future__ import annotations
 
-import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
 from backend.ml import evaluate as forecast_evaluate
-
-logger = logging.getLogger("shonchoy.metrics_service")
 
 ARTIFACT_DIR = Path(__file__).resolve().parents[2] / "ml" / "artifacts"
 
@@ -92,20 +89,23 @@ def _forecast_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str,
         )
         for metric, suffix in (("mae", "mae_bdt"), ("rmse", "rmse_bdt")):
             baseline_scores = (scores.get(baseline_name) or {}) if baseline_name else {}
+            baseline_value, model_value = baseline_scores.get(metric), model.get(metric)
             row = _metric(
                 FORECAST_MODEL_NAME,
                 suffix,
-                model.get(metric),
+                model_value,
                 baseline_name=baseline_name,
-                baseline_value=baseline_scores.get(metric),
-                # ``improvement_pct`` lives inside the baseline's own block. Since
-                # this baseline is the lowest-MAE one, its improvement is also the
-                # improvement over the best rule, so the two agree by construction.
-                improvement_pct=baseline_scores.get("improvement_pct")
-                or scores.get("improvement_over_best_pct"),
+                baseline_value=baseline_value,
+                # Worked out per metric: the stored ``improvement_pct`` is about
+                # MAE only and would be wrong beside an RMSE.
+                improvement_pct=(
+                    round((1 - model_value / baseline_value) * 100, 1)
+                    if model_value is not None and baseline_value
+                    else None
+                ),
             )
             if row:
-                rows.append(row)
+                rows.append({**row, "flow": flow})
     return rows
 
 
@@ -143,9 +143,9 @@ def _anomaly_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str, 
         notes.append(f"anomaly: model-vs-rule scoring unavailable ({block.get('reason')})")
     elif model and baseline and _as_float(model.get("recall")) is not None:
         notes.append(
-            "anomaly: the rule's higher recall comes from flagging far more rows "
-            f"({baseline.get('precision')}% precision vs the model's "
-            f"{model.get('precision')}%); the model wins on precision, F1 and AUC."
+            f"anomaly: the model catches {model.get('recall')}% of injected anomalies "
+            f"(rule {baseline.get('recall')}%), and {model.get('precision')}% of what it "
+            f"flags is a real one (rule {baseline.get('precision')}%)."
         )
     for kind, detail in (block.get("by_type") or {}).items():
         notes.append(
@@ -163,7 +163,7 @@ def _signal_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str, A
         model_name,
         "auc",
         block.get("auc"),
-        baseline_name="random",
+        baseline_name=block.get("baseline_feature") or block.get("baseline_name"),
         baseline_value=block.get("baseline_auc"),
     )
     if auc:
@@ -208,6 +208,7 @@ def _fairness_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str,
                 "dimension": item["dimension"],
                 "group": str(item["group"]),
                 "metric": str(item["metric"]),
+                "band": item.get("band"),
                 "value": value,
                 "relative_gap_pct": gap,
             }
@@ -230,6 +231,64 @@ def _fairness_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str,
     for caveat in block.get("caveats", []) or []:
         notes.append(f"fairness: {caveat}")
     return rows
+
+
+def _fairness_summary(block: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    """The table's verdict, or ``None`` when nothing was measured."""
+    gaps = [
+        abs(gap)
+        for gap in (_as_float(item.get("relative_gap_pct")) for item in block.get("rows") or [])
+        if gap is not None
+    ]
+    target = _as_float(block.get("target_relative_gap_pct"))
+    if not gaps or target is None:
+        return None
+    return {
+        "target_gap_pct": target,
+        "target_met": bool(block.get("target_met")),
+        "rows": len(gaps),
+        "rows_outside_target": sum(1 for gap in gaps if gap > target),
+        "worst_gap_pct": max(gaps),
+        "min_users_per_group": block.get("min_users_per_group"),
+        "excluded_groups": len(block.get("excluded_groups") or []),
+    }
+
+
+def _goal_backtest(impact: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    """The goal back-test with its counts: a rate over a few plans needs that number beside it."""
+    goal = impact.get("goal_hit_rate") or {}
+    if goal.get("status") != "ok":
+        return None
+    ai, naive = goal.get("ai") or {}, goal.get("naive") or {}
+    return {
+        "users": int(goal.get("users") or 0),
+        "plans": int(goal.get("plans") or 0),
+        "reachable": int(goal.get("reachable") or 0),
+        "recommended": int(ai.get("recommended") or 0),
+        "reached": int(ai.get("hits") or 0),
+        "hit_rate_pct": _as_float(ai.get("hit_rate_pct")),
+        "naive_recommended": int(naive.get("recommended") or 0),
+        "naive_reached": int(naive.get("hits") or 0),
+        "naive_hit_rate_pct": _as_float(naive.get("hit_rate_pct")),
+    }
+
+
+def _forecast_range(block: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    """Held-out behaviour of the forecast range beside its no-model rival."""
+    model, simple = block.get("model") or {}, block.get("constant_width") or {}
+    if not model or not simple:
+        return None
+    return {
+        "target_coverage_pct": block["target_coverage_pct"],
+        "coverage_pct": model["coverage_pct"],
+        "target_floor_held_pct": block["target_floor_held_pct"],
+        "floor_held_pct": block["floor_held_pct"],
+        "median_width_bdt": model["median_width_last_day_bdt"],
+        "simple_band_coverage_pct": simple["coverage_pct"],
+        "simple_band_width_bdt": simple["median_width_last_day_bdt"],
+        "test_users": block["test_users"],
+        "windows": block["windows"],
+    }
 
 
 def _impact_notes(metrics: Mapping[str, Any]) -> list[str]:
@@ -267,8 +326,9 @@ def _impact_notes(metrics: Mapping[str, Any]) -> list[str]:
     if auc is not None:
         notes.append(
             f"impact: the consistency band separates held-out users at AUC {auc} "
-            f"against {signal.get('baseline_auc')} for chance, which is a method "
-            "demonstration and not a risk model (see DATA_ASSUMPTIONS.md)."
+            f"against {signal.get('baseline_auc')} for the best single feature "
+            f"({signal.get('baseline_feature')}) and 0.5 for chance; a method "
+            "demonstration, not a risk model (see DATA_ASSUMPTIONS.md)."
         )
     return notes
 
@@ -336,17 +396,18 @@ def _impact_rows(impact: Mapping[str, Any], notes: list[str]) -> list[dict[str, 
             "impact_goal_hit_rate",
             "ai_hit_rate_pct",
             ai.get("hit_rate_pct"),
-            baseline_name="naive_goal_per_months",
+            baseline_name="average_month_no_buffer",
             baseline_value=naive.get("hit_rate_pct"),
             improvement_pct=goal.get("improvement_pct_points"),
         )
         if row:
             rows.append(row)
         notes.append(
-            f"impact: plan on the earlier months, test on the last two — the AI "
-            f"plan kept {ai.get('hit_rate_pct')}% of the goals it recommended "
-            f"against {naive.get('hit_rate_pct')}% for naive goal/months planning "
-            f"({goal.get('users')} users)."
+            f"impact: {goal.get('plans')} goals tested on {goal.get('users')} users, "
+            f"{goal.get('reachable')} within reach over the next two months — the planner "
+            f"said yes to {ai.get('recommended')} and {ai.get('hits')} were kept up with; "
+            f"the average month without a buffer said yes to {naive.get('recommended')} "
+            f"and {naive.get('hits')} were kept up with."
         )
     else:
         notes.append(f"impact: goal hit-rate unavailable ({goal.get('reason')})")
@@ -460,6 +521,9 @@ def build_metrics(
         "anomaly": _anomaly_rows(metrics.get("anomaly") or {}, notes),
         "signal": _signal_rows(metrics.get("signal") or {}, notes),
         "fairness": _fairness_rows(metrics.get("fairness") or {}, notes),
+        "fairness_summary": _fairness_summary(metrics.get("fairness") or {}),
+        "goal_backtest": _goal_backtest(impact),
+        "forecast_range": _forecast_range(metrics.get("forecast_range") or {}),
         "impact": _impact_rows(impact, notes),
         "feedback": feedback,
         "customer_impact": customer_impact,

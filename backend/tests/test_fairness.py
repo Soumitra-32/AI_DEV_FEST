@@ -101,6 +101,11 @@ def test_every_dimension_and_gap_family_is_reported(report: dict) -> None:
     assert "band_share_pct" in metrics
 
 
+def test_a_band_share_says_which_band_it_counts(report: dict) -> None:
+    keys = [(row["dimension"], row["group"], row["metric"], row.get("band")) for row in report["rows"]]
+    assert len(keys) == len(set(keys))
+
+
 def test_rows_are_worst_gap_first_so_the_worst_offender_leads(report: dict) -> None:
     gaps = [abs(row["relative_gap_pct"]) for row in report["rows"]]
     assert gaps == sorted(gaps, reverse=True)

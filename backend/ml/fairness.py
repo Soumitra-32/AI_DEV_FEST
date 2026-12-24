@@ -371,7 +371,7 @@ def _band_gaps(
                 if int(part["user_id"].nunique()) < min_users:
                     continue
                 values[(dimension, str(group))] = float(part["_in_band"].mean() * 100.0)
-        rows.extend(_rows_from_values(values, population, "band_share_pct"))
+        rows.extend({**row, "band": band} for row in _rows_from_values(values, population, "band_share_pct"))
 
     return rows, _small_groups(merged, min_users), {
         "users_scored": int(len(merged)),

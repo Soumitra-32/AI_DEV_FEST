@@ -8,8 +8,8 @@ what it does not cover:
    signal-band gaps by persona/district/income_band (<=15% relative = pass)
 3. fee-savings simulation from the documented 1.85% rate (measured volumes x
    assumed 20-50% adoption — an assumption, stated as one)
-4. goal backtest: plan on months 1-4, check months 5-6; naive vs solver
-   false-feasible rate (plan.txt section 4: where the naive plan fails)
+4. goal backtest: the app's own planner asked at past month ends and checked
+   against the next two months (``evaluate.goal_hit_rate_backtest``)
 
 Everything is measured on held-out TEST users (demo user excluded by split).
 Prints one JSON document whose numbers go straight into REPORT.md.
@@ -32,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from backend.data import features as user_features
 from backend.data import generator, split as split_module
-from backend.ml import anomaly, baselines, dataset, evaluate, signal
+from backend.ml import anomaly, dataset, evaluate, signal
 
 ARTIFACTS = Path(evaluate.ARTIFACT_DIR)
 
@@ -76,7 +76,8 @@ def main() -> int:
 
     # --- 3. fees + 4. backtest ---
     out["fees"] = _fee_stats(tx, cfg)
-    out["backtest"] = _backtest(tx, splits)
+    test_users = splits.loc[splits["split"].eq("test"), "user_id"].tolist()
+    out["backtest"] = evaluate.goal_hit_rate_backtest(frame.daily, test_users)
 
     print(json.dumps(out, indent=2, default=str))
     (ARTIFACTS / "report_metrics.json").write_text(json.dumps(out, indent=2, default=str))
@@ -154,7 +155,6 @@ def _signal_gaps(db, splits) -> dict:
     users = users.drop(columns=["persona", "district", "income_band"], errors="ignore").merge(
         demo, on="user_id", how="left"
     )
-    labels = user_features.load_user_labels(db)
     test = users.loc[users["split"].eq("test")].copy()
     if test.empty:
         return {"note": "no test users"}
@@ -197,46 +197,6 @@ def _fee_stats(tx: pd.DataFrame, cfg) -> dict:
             round(float(monthly.mean()) * 0.5, 2),
         ],
         "note": "volumes measured on synthetic data; 20-50% adoption is an assumption, not measured",
-    }
-
-
-def _backtest(tx: pd.DataFrame, splits) -> dict:
-    """Plan on months 1-4, check months 5-6. Goal 10000 over 2 months (5000/mo).
-
-    AI plan: feasible_monthly = mean(monthly net, months 1-4) - std (buffer).
-    Naive plan: always feasible (goal/months by definition).
-    Metric: false-feasible rate = said feasible but actual months 5-6 avg < 5000.
-    """
-    t = tx.copy()
-    t["timestamp"] = pd.to_datetime(t["timestamp"])
-    t["month_rank"] = t["timestamp"].dt.to_period("M").rank(method="dense").astype(int) - 1
-    net = t.assign(net=t["amount_bdt"].where(t["type"].eq("income"), -t["amount_bdt"]))
-    monthly = net.groupby(["user_id", "month_rank"])["net"].sum().unstack(fill_value=0.0)
-    test_users = [u for u in splits.loc[splits["split"].eq("test"), "user_id"] if u in monthly.index]
-    req, ai_ff, naive_ff, ai_n, hits = 5000.0, 0, 0, 0, 0
-    for u in test_users:
-        row = monthly.loc[u]
-        early, late = row.iloc[:4], row.iloc[4:6]
-        feas = float(early.mean() - early.std()) if len(early) else 0.0
-        actual = float(late.mean()) if len(late) else 0.0
-        naive_ok = actual >= req
-        if not naive_ok:
-            naive_ff += 1
-        if feas >= req:
-            ai_n += 1
-            if actual >= req:
-                hits += 1
-            else:
-                ai_ff += 1
-    n = max(len(test_users), 1)
-    return {
-        "test_users": len(test_users),
-        "required_monthly_bdt": req,
-        "ai_feasible_users": ai_n,
-        "ai_hit_rate_given_feasible_pct": round(hits / max(ai_n, 1) * 100, 1),
-        "ai_false_feasible_rate_pct": round(ai_ff / n * 100, 1),
-        "naive_false_feasible_rate_pct": round(naive_ff / n * 100, 1),
-        "note": "simulation on synthetic data; solver buffer = 1 std of monthly net",
     }
 
 

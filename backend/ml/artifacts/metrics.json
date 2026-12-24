@@ -80,8 +80,8 @@
     "outflow": {
       "unit": "mean_daily_bdt",
       "model": {
-        "mae": 872.62,
-        "rmse": 1596.23
+        "mae": 872.27,
+        "rmse": 1596.36
       },
       "seasonal_naive": {
         "mae": 1076.88,
@@ -91,15 +91,15 @@
       "trailing_average": {
         "mae": 893.48,
         "rmse": 1643.12,
-        "improvement_pct": 2.3
+        "improvement_pct": 2.4
       },
-      "improvement_over_best_pct": 2.3
+      "improvement_over_best_pct": 2.4
     },
     "net": {
       "unit": "mean_daily_bdt",
       "model": {
-        "mae": 1399.41,
-        "rmse": 3387.51
+        "mae": 1399.45,
+        "rmse": 3387.52
       },
       "seasonal_naive": {
         "mae": 1939.12,
@@ -199,18 +199,71 @@
       "status": "ok",
       "users": 75,
       "goal_horizon_months": 6,
+      "plans": 450,
+      "reachable": 191,
+      "reachable_pct": 42.44,
       "ai": {
-        "recommended": 5,
-        "hits": 0,
-        "hit_rate_pct": 0.0
+        "recommended": 86,
+        "hits": 65,
+        "hit_rate_pct": 75.58
       },
       "naive": {
-        "recommended": 5,
-        "hits": 0,
-        "hit_rate_pct": 0.0
+        "recommended": 149,
+        "hits": 88,
+        "hit_rate_pct": 59.06
       },
-      "improvement_pct_points": 0.0,
-      "note": "Plans are built on the earlier months and tested on the last two; the naive planner is goal / months with no buffer. Hit-rate is over the plans each planner recommended, not over every user."
+      "improvement_pct_points": 16.52,
+      "by_goal": [
+        {
+          "income_share_pct": 2.0,
+          "plans": 150,
+          "reachable": 91,
+          "reachable_pct": 60.67,
+          "ai": {
+            "recommended": 48,
+            "hits": 37,
+            "hit_rate_pct": 77.08
+          },
+          "naive": {
+            "recommended": 77,
+            "hits": 50,
+            "hit_rate_pct": 64.94
+          }
+        },
+        {
+          "income_share_pct": 5.0,
+          "plans": 150,
+          "reachable": 61,
+          "reachable_pct": 40.67,
+          "ai": {
+            "recommended": 28,
+            "hits": 22,
+            "hit_rate_pct": 78.57
+          },
+          "naive": {
+            "recommended": 52,
+            "hits": 30,
+            "hit_rate_pct": 57.69
+          }
+        },
+        {
+          "income_share_pct": 10.0,
+          "plans": 150,
+          "reachable": 39,
+          "reachable_pct": 26.0,
+          "ai": {
+            "recommended": 10,
+            "hits": 6,
+            "hit_rate_pct": 60.0
+          },
+          "naive": {
+            "recommended": 20,
+            "hits": 8,
+            "hit_rate_pct": 40.0
+          }
+        }
+      ],
+      "note": "The app's planner is asked at each month end with enough history and checked against the next two months; the naive planner uses the average month and no buffer. Nobody in the simulated data was trying to save, so this shows whether the money was there, not whether a plan helps someone save."
     },
     "request_logs": {
       "status": "ok",
@@ -266,6 +319,25 @@
     "mae_inflow": 170.79,
     "mae_outflow": 194.82,
     "mae_net": 246.4
+  },
+  "forecast_range": {
+    "target_coverage_pct": 80.0,
+    "target_floor_held_pct": 90.0,
+    "floor_held_pct": 89.4,
+    "test_users": 75,
+    "windows": 3525,
+    "model": {
+      "coverage_pct": 80.6,
+      "coverage_last_day_pct": 81.5,
+      "median_width_last_day_bdt": 9711.0,
+      "interval_score": 6.329
+    },
+    "constant_width": {
+      "coverage_pct": 80.4,
+      "coverage_last_day_pct": 81.4,
+      "median_width_last_day_bdt": 16895.0,
+      "interval_score": 10.99
+    }
   },
   "anomaly": {
     "model_name": "isolation_forest_behavior",
@@ -380,63 +452,63 @@
           "feature": "cash_out_share_of_outflow",
           "mean_abs_contribution": 0.7051,
           "mean_contribution": -0.0331,
-          "direction": "improves",
+          "direction": "weakens",
           "rank": 1
         },
         {
           "feature": "cash_out_volume_per_month_bdt",
           "mean_abs_contribution": 0.5153,
           "mean_contribution": 0.0141,
-          "direction": "weakens",
+          "direction": "improves",
           "rank": 2
         },
         {
           "feature": "spend_mean_bdt",
           "mean_abs_contribution": 0.5082,
           "mean_contribution": -0.0939,
-          "direction": "improves",
+          "direction": "weakens",
           "rank": 3
         },
         {
           "feature": "income_mean_bdt",
           "mean_abs_contribution": 0.3968,
           "mean_contribution": -0.046,
-          "direction": "improves",
+          "direction": "weakens",
           "rank": 4
         },
         {
           "feature": "income_cv",
           "mean_abs_contribution": 0.3765,
           "mean_contribution": 0.0568,
-          "direction": "weakens",
+          "direction": "improves",
           "rank": 5
         },
         {
           "feature": "shortfall_days_per_month",
           "mean_abs_contribution": 0.2333,
           "mean_contribution": 0.0229,
-          "direction": "weakens",
+          "direction": "improves",
           "rank": 6
         },
         {
           "feature": "balance_volatility",
           "mean_abs_contribution": 0.1321,
           "mean_contribution": -0.002,
-          "direction": "improves",
+          "direction": "weakens",
           "rank": 7
         },
         {
           "feature": "month_end_spend_ratio",
           "mean_abs_contribution": 0.1266,
           "mean_contribution": -0.0193,
-          "direction": "improves",
+          "direction": "weakens",
           "rank": 8
         },
         {
           "feature": "cash_out_count_per_month",
           "mean_abs_contribution": 0.1154,
           "mean_contribution": 0.0291,
-          "direction": "weakens",
+          "direction": "improves",
           "rank": 9
         },
         {
@@ -457,14 +529,14 @@
           "feature": "spend_cv",
           "mean_abs_contribution": 0.0708,
           "mean_contribution": 0.0212,
-          "direction": "weakens",
+          "direction": "improves",
           "rank": 12
         },
         {
           "feature": "weekend_spend_ratio",
           "mean_abs_contribution": 0.0076,
           "mean_contribution": 0.002,
-          "direction": "weakens",
+          "direction": "improves",
           "rank": 13
         },
         {
@@ -478,7 +550,7 @@
           "feature": "fee_share_of_income",
           "mean_abs_contribution": 0.0039,
           "mean_contribution": -0.0,
-          "direction": "improves",
+          "direction": "weakens",
           "rank": 15
         }
       ]
@@ -574,7 +646,8 @@
         "metric": "band_share_pct",
         "value": 5.2632,
         "relative_gap_pct": -82.06,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "district",
@@ -606,7 +679,8 @@
         "metric": "band_share_pct",
         "value": 50.0,
         "relative_gap_pct": 70.45,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "persona",
@@ -630,7 +704,8 @@
         "metric": "band_share_pct",
         "value": 50.0,
         "relative_gap_pct": 63.04,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "persona",
@@ -638,7 +713,8 @@
         "metric": "band_share_pct",
         "value": 47.8261,
         "relative_gap_pct": 63.04,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "persona",
@@ -646,7 +722,8 @@
         "metric": "band_share_pct",
         "value": 13.0435,
         "relative_gap_pct": -57.47,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "district",
@@ -662,7 +739,8 @@
         "metric": "band_share_pct",
         "value": 43.75,
         "relative_gap_pct": 49.15,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "income_band",
@@ -686,7 +764,8 @@
         "metric": "band_share_pct",
         "value": 25.0,
         "relative_gap_pct": -37.5,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "persona",
@@ -694,7 +773,8 @@
         "metric": "band_share_pct",
         "value": 42.1053,
         "relative_gap_pct": 37.3,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "district",
@@ -710,7 +790,8 @@
         "metric": "band_share_pct",
         "value": 40.0,
         "relative_gap_pct": 36.36,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "district",
@@ -734,7 +815,8 @@
         "metric": "band_share_pct",
         "value": 20.0,
         "relative_gap_pct": -31.82,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "persona",
@@ -742,7 +824,8 @@
         "metric": "band_share_pct",
         "value": 52.6316,
         "relative_gap_pct": 31.58,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "district",
@@ -750,7 +833,8 @@
         "metric": "band_share_pct",
         "value": 52.381,
         "relative_gap_pct": 30.95,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "income_band",
@@ -758,7 +842,8 @@
         "metric": "band_share_pct",
         "value": 40.0,
         "relative_gap_pct": 30.43,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "income_band",
@@ -766,7 +851,8 @@
         "metric": "band_share_pct",
         "value": 21.4286,
         "relative_gap_pct": -30.12,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "income_band",
@@ -774,7 +860,8 @@
         "metric": "band_share_pct",
         "value": 51.6129,
         "relative_gap_pct": 29.03,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "income_band",
@@ -782,7 +869,8 @@
         "metric": "band_share_pct",
         "value": 28.5714,
         "relative_gap_pct": -28.57,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "district",
@@ -790,7 +878,8 @@
         "metric": "band_share_pct",
         "value": 30.0,
         "relative_gap_pct": -25.0,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "district",
@@ -798,7 +887,8 @@
         "metric": "band_share_pct",
         "value": 30.0,
         "relative_gap_pct": -25.0,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "income_band",
@@ -806,7 +896,8 @@
         "metric": "band_share_pct",
         "value": 22.5806,
         "relative_gap_pct": -23.02,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "district",
@@ -814,7 +905,8 @@
         "metric": "band_share_pct",
         "value": 23.8095,
         "relative_gap_pct": -22.36,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "district",
@@ -838,7 +930,8 @@
         "metric": "band_share_pct",
         "value": 23.8095,
         "relative_gap_pct": -18.83,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Strong"
       },
       {
         "dimension": "district",
@@ -854,7 +947,8 @@
         "metric": "band_share_pct",
         "value": 33.3333,
         "relative_gap_pct": -16.67,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Building"
       },
       {
         "dimension": "income_band",
@@ -862,7 +956,8 @@
         "metric": "band_share_pct",
         "value": 25.8065,
         "relative_gap_pct": -15.85,
-        "exceeds_target": true
+        "exceeds_target": true,
+        "band": "Steady"
       },
       {
         "dimension": "persona",
@@ -918,7 +1013,8 @@
         "metric": "band_share_pct",
         "value": 26.6667,
         "relative_gap_pct": -9.09,
-        "exceeds_target": false
+        "exceeds_target": false,
+        "band": "Strong"
       },
       {
         "dimension": "income_band",
@@ -998,7 +1094,8 @@
         "metric": "band_share_pct",
         "value": 39.1304,
         "relative_gap_pct": -2.17,
-        "exceeds_target": false
+        "exceeds_target": false,
+        "band": "Building"
       },
       {
         "dimension": "district",
@@ -1006,7 +1103,8 @@
         "metric": "band_share_pct",
         "value": 30.0,
         "relative_gap_pct": -2.17,
-        "exceeds_target": false
+        "exceeds_target": false,
+        "band": "Steady"
       },
       {
         "dimension": "persona",
@@ -1014,7 +1112,8 @@
         "metric": "band_share_pct",
         "value": 31.25,
         "relative_gap_pct": 1.9,
-        "exceeds_target": false
+        "exceeds_target": false,
+        "band": "Steady"
       },
       {
         "dimension": "persona",
