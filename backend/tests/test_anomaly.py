@@ -324,33 +324,51 @@ def test_anomaly_routes_small_cash_out_to_bangla_qr() -> None:
     assert item["suggested_action"] == "switch"
 
 
-def test_anti_misuse_detection_under_payment_and_settlement_act_2024() -> None:
-    """Anti-misuse monitoring for splitting and unauthorised cash-outs."""
-    # 1. Artificial transaction splitting (repeat amount near ৳2,000 threshold)
-    split_row = {
+def _row(**overrides: object) -> pd.Series:
+    base = {
+        "transaction_id": "tx",
+        "timestamp": "2026-10-02T10:00:00",
+        "amount_bdt": 500.0,
         "channel": "merchant_payment",
-        "amount_bdt": 1950.0,
-        "is_rapid_repeat": 1.0,
-        "amount_over_user_mean": 1.2,
+        "category": "food",
+        "anomaly_score": 0.7,
     }
-    # ``_reason`` reads its input as a Series; the bare dict below works at
-    # runtime but is not what the signature says, so it is wrapped to match it
-    # rather than loosening the annotation.
-    reason_split = anomaly_service._reason(pd.Series(split_row), "2026-10-02T10:00:00")
-    assert "transaction splitting" in reason_split
-    assert "Payment & Settlement Systems Act, 2024" in reason_split
-
-    # 2. Unauthorised cash-out via merchant QR
-    qr_cashout_row = {
-        "channel": "merchant_payment",
-        "amount_bdt": 12000.0,
-        "amount_over_user_mean": 4.5,
-        "amount_zscore": 3.5,
-    }
-    reason_cashout = anomaly_service._reason(
-        pd.Series(qr_cashout_row), "2026-10-02T10:00:00"
-    )
-    assert "unauthorised cash-out review" in reason_cashout
-    assert "statutory QR anti-misuse monitoring" in reason_cashout
+    return pd.Series({**base, **overrides})
 
 
+@pytest.mark.parametrize(
+    ("overrides", "code", "phrase"),
+    [
+        ({"amount_bdt": 1950.0, "is_rapid_repeat": 1.0, "amount_over_user_mean": 1.2},
+         "possible_splitting", "Payment & Settlement Systems Act, 2024"),
+        ({"amount_bdt": 12000.0, "amount_over_user_mean": 4.5}, "large_merchant_payment", "unauthorised cash-out review"),
+        ({"is_rapid_repeat": 1.0, "amount_over_user_mean": 1.0}, "rapid_repeat", "minutes"),
+        ({"is_off_hours": 1.0, "timestamp": "2026-10-02T02:30:00"}, "off_hours", "02:30"),
+        ({"channel": "send_money", "amount_over_user_mean": 5.0}, "large_amount", "5x"),
+        ({}, "unusual_timing", "10:00"),
+    ],
+)
+def test_each_reason_has_a_code_and_a_sentence_in_both_languages(
+    overrides: dict[str, object], code: str, phrase: str
+) -> None:
+    item = anomaly_service._item(_row(**overrides))
+    assert item["reason_code"] == code
+    assert phrase in item["reason"]
+    assert item["reason_bn"]
+    assert not any(char.isascii() and char.isalpha() for char in item["reason_bn"])
+
+
+def test_only_flagged_spending_is_listed(small_db, trained_artifact: str) -> None:
+    """The list used to be the 20 least typical rows, wages included."""
+    ledger = user_features.load_transactions(small_db)
+    listed = 0
+    for user_id in sorted(ledger["user_id"].unique())[:15]:
+        payload = anomaly_service.build_anomalies(
+            user_id, window_days=90, db_path=small_db, artifact_dir=trained_artifact
+        )
+        kinds = ledger.set_index("transaction_id")["type"]
+        assert payload["flagged_count"] == len(payload["items"]) or len(payload["items"]) == anomaly_service.DEFAULT_LIMIT
+        assert payload["reviewed_count"] >= payload["flagged_count"]
+        assert all(kinds[item["transaction_id"]] != "income" for item in payload["items"])
+        listed += len(payload["items"])
+    assert listed > 0

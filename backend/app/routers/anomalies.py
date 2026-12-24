@@ -64,6 +64,8 @@ def get_anomalies(
         user_id=user_id,
         window_days=payload["window_days"],
         items=[_item_adapter.validate_python(item) for item in payload["items"]],
+        flagged_count=payload["flagged_count"],
+        reviewed_count=payload["reviewed_count"],
         fee_switch=_switch_adapter.validate_python(switch) if switch else None,
         provenance=Provenance(**payload["provenance"]),
     )

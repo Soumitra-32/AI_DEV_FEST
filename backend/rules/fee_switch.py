@@ -264,7 +264,7 @@ def suggest(
         "eligible_volume_bdt": qr_eligible_volume,
         "upay_issuer_incentive_bdt": upay_incentive,
         "settlement": "instant (NPSB)",
-        "customer_claim": "0% fee instead of 1.4% cash-out fee at merchants",
+        "customer_claim": f"0% fee instead of {cash_out_rate:g}% cash-out fee at merchants",
         "upay_claim": (
             "Instant settlement, zero IRF, 0.20% central-bank issuing subsidy under ৳2,000 via NPSB, "
             "plus retained float (vs ~0.20% net margin on agent cash-out)"

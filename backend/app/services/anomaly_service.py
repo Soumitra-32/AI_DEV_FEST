@@ -23,6 +23,7 @@ import pandas as pd
 
 from backend.data import features as user_features
 from backend.data import generator
+from backend.genai import phrases
 from backend.ml import anomaly as ml_anomaly
 from backend.rules import fee_switch
 
@@ -35,75 +36,73 @@ DEFAULT_LIMIT = 20
 #: calls it large.
 LARGE_RATIO = 3.0
 
+#: Repeats below this are ordinary small change, not an attempt to stay under the cap.
+SPLITTING_FLOOR_BDT = 1500.0
 
-def _reason(features_row: pd.Series, timestamp: str | pd.Timestamp) -> str:
-    """Plain-language reason for one ranked row, from its own features.
+#: A merchant payment this size (and far above the user's norm) deserves a look.
+LARGE_MERCHANT_BDT = 5000.0
+
+
+def _reason_code(row: pd.Series, timestamp: str | pd.Timestamp) -> tuple[str, dict[str, float | str]]:
+    """Which rule explains this row, and the numbers its sentence quotes.
 
     The order mirrors the injected anomaly families (repeat, odd hour, large
-    amount) and incorporates statutory monitoring duties under the Payment and
-    Settlement Systems Act, 2024 (1 Oct 2026 Bangladesh Bank Bangla QR circular).
-
-    ``timestamp`` is accepted as a string as well as a Timestamp because
-    ``pd.Timestamp`` is applied to it below anyway, so callers that hold the raw
-    ISO text do not have to convert it just to satisfy the signature.
+    amount), after the two patterns the Payment and Settlement Systems Act, 2024
+    asks acquirers to monitor (1 Oct 2026 Bangladesh Bank Bangla QR circular):
+    splitting just under the incentive cap, and cash taken out through a merchant.
     """
-    rapid = float(features_row.get("is_rapid_repeat", 0.0))
-    off_hours = float(features_row.get("is_off_hours", 0.0))
-    ratio = float(features_row.get("amount_over_user_mean", 0.0))
-    zscore = float(features_row.get("amount_zscore", 0.0))
+    rapid = float(row.get("is_rapid_repeat", 0.0))
+    ratio = float(row.get("amount_over_user_mean", 0.0))
+    amount = float(row.get("amount_bdt", 0.0))
     clock = pd.Timestamp(timestamp).strftime("%H:%M")
-    amount = float(features_row.get("amount_bdt", 0.0))
-    channel = str(features_row.get("channel", ""))
+    cap = fee_switch.BANGLADESH_BANK_INCENTIVE_CAP_BDT
 
-    # 1 Oct 2026 Bangladesh Bank statutory anti-misuse monitoring:
-    # 1. Artificial transaction splitting: rapid repeats just below the ৳2,000 BB incentive cap
-    if rapid and 1500.0 <= amount <= fee_switch.BANGLADESH_BANK_INCENTIVE_CAP_BDT:
-        return (
-            f"Rapid repeat near ৳{int(fee_switch.BANGLADESH_BANK_INCENTIVE_CAP_BDT):,} ({amount:,.0f} BDT) "
-            "— potential transaction splitting under Payment & Settlement Systems Act, 2024 monitoring"
-        )
-    # 2. Unauthorised cash-out via QR / merchant:
-    if channel in ("merchant_payment", "bangla_qr") and amount >= 5000.0 and ratio >= LARGE_RATIO:
-        return (
-            f"High-value merchant payment ({amount:,.0f} BDT) flagged for unauthorised "
-            "cash-out review (statutory QR anti-misuse monitoring)"
-        )
-
+    if rapid and SPLITTING_FLOOR_BDT <= amount <= cap:
+        return "possible_splitting", {"amount_bdt": amount, "cap_bdt": cap}
+    if (
+        str(row.get("channel", "")) in ("merchant_payment", "bangla_qr")
+        and amount >= LARGE_MERCHANT_BDT
+        and ratio >= LARGE_RATIO
+    ):
+        return "large_merchant_payment", {"amount_bdt": amount, "ratio": round(ratio, 2)}
     if rapid and ratio >= 1.0:
-        return f"Another very similar payment within {int(ml_anomaly.RAPID_REPEAT_MINUTES)} minutes"
-    if off_hours:
-        return f"Happened at {clock}, outside your usual hours"
-    if ratio >= LARGE_RATIO or zscore >= 3.0:
-        return f"About {ratio:.1f}x your own average payment"
-    return f"Timing is unusual for you ({clock} is not one of your usual hours)"
+        return "rapid_repeat", {"minutes": float(ml_anomaly.RAPID_REPEAT_MINUTES)}
+    if float(row.get("is_off_hours", 0.0)):
+        return "off_hours", {"clock": clock}
+    if ratio >= LARGE_RATIO or float(row.get("amount_zscore", 0.0)) >= 3.0:
+        return "large_amount", {"ratio": round(ratio, 2)}
+    return "unusual_timing", {"clock": clock}
 
 
 def _item(row: pd.Series) -> dict[str, Any]:
     """One ``AnomalyItem`` payload (the router validates it against the schema)."""
     channel = str(row["channel"])
-    is_cash_out = channel == "cash_out"
-    amount = float(row.get("amount_bdt", 0.0))
-    suggested_channel = None
-    if is_cash_out:
-        # Preferentially route small purchases (<= ৳2,000) to Bangla QR (1 Oct 2026 BB sweet spot)
-        if amount <= fee_switch.BANGLADESH_BANK_INCENTIVE_CAP_BDT:
-            suggested_channel = fee_switch.channel_label("bangla_qr")
-        else:
-            suggested_channel = fee_switch.channel_label(fee_switch.DEFAULT_ALTERNATIVE)
-
+    amount = float(row["amount_bdt"])
+    code, params = _reason_code(row, row["timestamp"])
+    switch_to: str | None = None
+    if channel == "cash_out":
+        # Small purchases fit under the Bangla QR incentive cap; larger sums are
+        # person-to-person money, which moves free by app transfer.
+        small = amount <= fee_switch.BANGLADESH_BANK_INCENTIVE_CAP_BDT
+        switch_to = "bangla_qr" if small else fee_switch.DEFAULT_ALTERNATIVE
     return {
         "transaction_id": str(row["transaction_id"]),
         "timestamp": pd.Timestamp(row["timestamp"]).isoformat(),
-        "amount_bdt": round(float(row["amount_bdt"]), 2),
+        "amount_bdt": round(amount, 2),
         "channel": fee_switch.channel_label(channel),
+        "channel_key": channel,
         "category": str(row.get("category", "")),
         # ``anomaly_type`` is the ground-truth label, which the serving path never
         # reads; it stays None here rather than dressing a model score as truth.
         "anomaly_type": None,
         "score": round(float(row["anomaly_score"]), 4),
-        "reason": _reason(row, row["timestamp"]),
-        "suggested_action": "switch" if is_cash_out else "reduce",
-        "suggested_channel": suggested_channel,
+        "reason": phrases.anomaly_reason(code, params, "en"),
+        "reason_bn": phrases.anomaly_reason(code, params, "bn"),
+        "reason_code": code,
+        "reason_params": params,
+        "suggested_action": "switch" if switch_to else "do_nothing",
+        "suggested_channel": fee_switch.channel_label(switch_to) if switch_to else None,
+        "suggested_channel_key": switch_to,
     }
 
 
@@ -129,7 +128,7 @@ def _rank(window: pd.DataFrame, features: pd.DataFrame, directory: str | Path) -
     return ml_anomaly.rule_scores(window)
 
 
-def _provenance(scores: ml_anomaly.AnomalyScores, items: int, days: int) -> dict[str, Any]:
+def _provenance(scores: ml_anomaly.AnomalyScores, flagged: int, reviewed: int, days: int) -> dict[str, Any]:
     """The Prediction / Assumption / Explanation block, truthful about the source.
 
     The assumption text has to match the engine: claiming "not a fixed taka
@@ -153,13 +152,15 @@ def _provenance(scores: ml_anomaly.AnomalyScores, items: int, days: int) -> dict
         )
     return {
         "prediction": (
-            f"The {items} least typical payments of your last {days} days, "
-            "ranked against your own history."
-            if items
+            f"{flagged} of your {reviewed} payments in the last {days} days look unusual "
+            "against your own history."
+            if flagged
             else f"No payment of your last {days} days stands out against your own history."
         ),
         "assumption": assumption,
         "source": scores.source,
+        "code": "flagged" if flagged else "none_flagged",
+        "params": {"flagged": flagged, "reviewed": reviewed, "window_days": days},
     }
 
 
@@ -209,8 +210,13 @@ def build_anomalies(
     ranked["is_anomaly"] = scores.frame["is_anomaly"].to_numpy()
     ranked = ranked.sort_values("anomaly_score", ascending=False, kind="stable").reset_index(drop=True)
 
-    items = [_item(row) for _, row in ranked.head(max(int(limit), 1)).iterrows()]
-    flagged = int(ranked["is_anomaly"].fillna(False).astype(bool).sum())
+    # Only money going out can be an unusual *payment*: a large wage is good news,
+    # not something to cut back on. And only flagged rows are shown, because the
+    # least typical of thirty ordinary payments is still an ordinary payment.
+    payments = ranked.loc[ranked["type"].ne("income")]
+    flagged_rows = payments.loc[payments["is_anomaly"].fillna(False).astype(bool)]
+    items = [_item(row) for _, row in flagged_rows.head(max(int(limit), 1)).iterrows()]
+    flagged = int(len(flagged_rows))
 
     switch = fee_switch.suggest(window, cfg, window_days=days)
     fee_payload = switch.as_dict() if switch.worth_suggesting else None
@@ -224,10 +230,10 @@ def build_anomalies(
         )
     else:
         explanation = "No cash-out fee stands out in this window, so there is nothing to switch."
-    if not items:
+    if not flagged:
         explanation = "Nothing in this window stands out against your own recent pattern. " + explanation
 
-    provenance = _provenance(scores, len(items), days)
+    provenance = _provenance(scores, flagged, len(payments), days)
     provenance["explanation"] = explanation
 
     return {
@@ -236,6 +242,7 @@ def build_anomalies(
         "items": items,
         "fee_switch": fee_payload,
         "flagged_count": flagged,
+        "reviewed_count": int(len(payments)),
         "source": scores.source,
         "provenance": provenance,
     }
