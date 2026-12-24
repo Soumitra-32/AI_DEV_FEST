@@ -92,7 +92,7 @@ def predict(
 
 
 # ---------------------------------------------------------------------------
-# anomaly baseline: the fixed threshold IsolationForest has to beat
+# anomaly baseline: the fixed threshold the model has to beat
 # ---------------------------------------------------------------------------
 #: The plan's rule baseline for anomalies is literally "amount > X": one absolute
 #: cutoff applied to every user (``backend/ml/anomaly.py`` is the model).

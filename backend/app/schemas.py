@@ -307,7 +307,7 @@ class AnomalyItem(BaseModel):
         "rapid_repeat",
         "off_hours",
         "large_amount",
-        "unusual_timing",
+        "above_fixed_limit",
     ]
     reason_params: Dict[str, float | str] = Field(default_factory=dict)
     suggested_action: ActionType = "do_nothing"

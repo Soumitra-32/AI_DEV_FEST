@@ -158,8 +158,8 @@ def anomaly_reason(code: str, params: Mapping[str, Any], language: Language) -> 
         minutes = _number(params["minutes"], language)
         return _pick(
             language,
-            f"{minutes} মিনিটের মধ্যে প্রায় একই রকম আরেকটি পেমেন্ট হয়েছে।",
-            f"Another very similar payment happened within {minutes} minutes.",
+            f"{minutes} মিনিট আগে ঠিক একই পরিমাণ টাকা একই কাজে গেছে।",
+            f"The same amount went out for the same thing {minutes} minutes earlier.",
         )
     clock = params.get("clock", "")
     shown = bangla.digits(clock) if language == "bn" else clock
@@ -173,14 +173,14 @@ def anomaly_reason(code: str, params: Mapping[str, Any], language: Language) -> 
         ratio = _number(round(float(params["ratio"]), 1), language)
         return _pick(
             language,
-            f"আপনার গড় পেমেন্টের প্রায় {ratio} গুণ।",
-            f"About {ratio}x your own average payment.",
+            f"এই ধরনের পেমেন্টে আপনার স্বাভাবিকের প্রায় {ratio} গুণ।",
+            f"About {ratio}x what you usually pay for this kind of thing.",
         )
-    if code == "unusual_timing":
+    if code == "above_fixed_limit":
         return _pick(
             language,
-            f"{shown} টায় আপনি সাধারণত লেনদেন করেন না।",
-            f"You do not usually pay at {shown}.",
+            "বেশিরভাগ মানুষের পেমেন্টের তুলনায় টাকার অঙ্কটা বড়।",
+            "A large amount compared with most people's payments.",
         )
     raise ValueError(f"no wording for anomaly reason {code}")
 

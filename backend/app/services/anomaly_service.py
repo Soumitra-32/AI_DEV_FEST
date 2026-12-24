@@ -3,7 +3,7 @@
 Shapes two already-tested pieces into the frozen ``/anomalies`` contract:
 
 * :mod:`backend.ml.anomaly` ranks each recent payment by how unusual it is *for
-  this user*. When no forest has been trained the fixed-threshold rule answers
+  this user*. When no model has been trained the fixed-threshold rule answers
   instead — never a 500, but never silently either: the fallback is logged as a
   warning and the ``provenance.assumption`` text changes to describe the rule
   that actually ran (``provenance.source`` is ``"rule"``);
@@ -32,8 +32,8 @@ logger = logging.getLogger("shonchoy.anomaly_service")
 DEFAULT_WINDOW_DAYS = 30
 DEFAULT_LIMIT = 20
 
-#: How far above the user's own average an amount has to sit before the card
-#: calls it large.
+#: How far above the user's own usual payment a merchant payment has to sit
+#: before it is called out for review.
 LARGE_RATIO = 3.0
 
 #: Repeats below this are ordinary small change, not an attempt to stay under the cap.
@@ -46,32 +46,34 @@ LARGE_MERCHANT_BDT = 5000.0
 def _reason_code(row: pd.Series, timestamp: str | pd.Timestamp) -> tuple[str, dict[str, float | str]]:
     """Which rule explains this row, and the numbers its sentence quotes.
 
-    The order mirrors the injected anomaly families (repeat, odd hour, large
-    amount), after the two patterns the Payment and Settlement Systems Act, 2024
-    asks acquirers to monitor (1 Oct 2026 Bangladesh Bank Bangla QR circular):
+    The model names the signal that raised the flag, and the sentence follows it.
+    Two cases are worded more specifically, because the Payment and Settlement
+    Systems Act, 2024 asks acquirers to monitor them (1 Oct 2026 Bangladesh Bank
+    Bangla QR circular):
     splitting just under the incentive cap, and cash taken out through a merchant.
     """
-    rapid = float(row.get("is_rapid_repeat", 0.0))
-    ratio = float(row.get("amount_over_user_mean", 0.0))
+    driver = str(row["driver"])
+    ratio = float(row.get("size_ratio", ml_anomaly.NEUTRAL_RATIO))
     amount = float(row.get("amount_bdt", 0.0))
     clock = pd.Timestamp(timestamp).strftime("%H:%M")
     cap = fee_switch.BANGLADESH_BANK_INCENTIVE_CAP_BDT
 
-    if rapid and SPLITTING_FLOOR_BDT <= amount <= cap:
+    if driver == "repeat" and SPLITTING_FLOOR_BDT <= amount <= cap:
         return "possible_splitting", {"amount_bdt": amount, "cap_bdt": cap}
     if (
-        str(row.get("channel", "")) in ("merchant_payment", "bangla_qr")
+        driver == "size"
+        and str(row.get("channel", "")) in ("merchant_payment", "bangla_qr")
         and amount >= LARGE_MERCHANT_BDT
         and ratio >= LARGE_RATIO
     ):
         return "large_merchant_payment", {"amount_bdt": amount, "ratio": round(ratio, 2)}
-    if rapid and ratio >= 1.0:
-        return "rapid_repeat", {"minutes": float(ml_anomaly.RAPID_REPEAT_MINUTES)}
-    if float(row.get("is_off_hours", 0.0)):
+    if driver == "repeat":
+        return "rapid_repeat", {"minutes": max(round(float(row["repeat_gap_minutes"])), 1)}
+    if driver == "hour":
         return "off_hours", {"clock": clock}
-    if ratio >= LARGE_RATIO or float(row.get("amount_zscore", 0.0)) >= 3.0:
-        return "large_amount", {"ratio": round(ratio, 2)}
-    return "unusual_timing", {"clock": clock}
+    if driver == "fixed_limit":
+        return "above_fixed_limit", {}
+    return "large_amount", {"ratio": round(ratio, 2)}
 
 
 def _item(row: pd.Series) -> dict[str, Any]:
@@ -107,7 +109,7 @@ def _item(row: pd.Series) -> dict[str, Any]:
 
 
 def _rank(window: pd.DataFrame, features: pd.DataFrame, directory: str | Path) -> ml_anomaly.AnomalyScores:
-    """Score the window with the trained forest, degrading to the rule loudly.
+    """Score the window with the trained model, degrading to the rule loudly.
 
     The rule fallback is deliberate — a missing artifact must not 500 the card —
     but it must not be *silent*: the rule is a single absolute taka cutoff, so
@@ -120,7 +122,7 @@ def _rank(window: pd.DataFrame, features: pd.DataFrame, directory: str | Path) -
     if scores is not None:
         return scores
     logger.warning(
-        "no IsolationForest artifact in %s; ranking %d transactions with the "
+        "no unusual-payment model in %s; ranking %d transactions with the "
         "fixed-threshold rule instead. Run `make train`.",
         directory,
         len(window),
@@ -138,8 +140,9 @@ def _provenance(scores: ml_anomaly.AnomalyScores, flagged: int, reviewed: int, d
     """
     if scores.source == "model":
         assumption = (
-            "Unusual means far from your own recent pattern — the amount, the hour, "
-            "and the gap since your previous payment — not a fixed taka amount. "
+            "Unusual means rare for you: much more than you usually pay for the same "
+            "kind of thing, the same payment again soon after, or an hour you hardly "
+            "ever pay at — not a fixed taka amount. "
             "The fee figures use the simulated rate card."
         )
     else:
@@ -190,9 +193,7 @@ def build_anomalies(
     # window is sliced *afterwards*. The per-user reference inside
     # ``build_features`` is a function of how much history exists, so building
     # features from the 30-day window alone produced a different distribution
-    # than the model was fitted on (measured: amount_zscore drifted +0.18 and
-    # is_rapid_repeat roughly doubled, and the flag decisions disagreed with the
-    # evaluation path). Training and serving must build features the same way.
+    # than the model was fitted on. Training and serving must build features the same way.
     all_features = ml_anomaly.build_features(transactions)
     window_ids = set(
         transactions.loc[transactions["timestamp"].ge(cutoff), "transaction_id"]
@@ -208,6 +209,7 @@ def build_anomalies(
     ranked = window.join(window_features[ml_anomaly.FEATURE_COLUMNS])
     ranked["anomaly_score"] = scores.frame["anomaly_score"].to_numpy()
     ranked["is_anomaly"] = scores.frame["is_anomaly"].to_numpy()
+    ranked["driver"] = scores.frame["driver"].to_numpy()
     ranked = ranked.sort_values("anomaly_score", ascending=False, kind="stable").reset_index(drop=True)
 
     # Only money going out can be an unusual *payment*: a large wage is good news,
