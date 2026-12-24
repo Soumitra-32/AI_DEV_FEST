@@ -1,4 +1,4 @@
-"""Savings-solver tests (Phase 3): feasible = surplus − buffer, always honest.
+"""Savings-solver tests (Phase 3): feasible = surplus − a share of the buffer, always honest.
 
 The solver is pure rules — no model, no database — so these tests pin the
 arithmetic directly: feasibility, the buffer formula, the three trade-offs
@@ -20,7 +20,8 @@ def test_feasible_plan_keeps_the_buffer() -> None:
     assert solved.feasible is True
     assert solved.required_monthly_bdt == pytest.approx(5000.0)
     assert solved.safety_buffer_bdt == pytest.approx(2400.0)  # 3 days of outflow
-    assert solved.feasible_monthly_bdt == pytest.approx(8600 - 2400)
+    assert solved.buffer_monthly_bdt == pytest.approx(400.0)  # set aside once, over 6 months
+    assert solved.feasible_monthly_bdt == pytest.approx(8600 - 400)
     assert len(solved.arithmetic) == 4
     assert "required monthly" in solved.arithmetic[0]
     assert "day(s)" in solved.arithmetic[1]
@@ -93,18 +94,19 @@ def test_no_room_never_offers_a_zero_goal_or_the_same_timeline() -> None:
     """
     solved = savings_solver.solve(
         goal_bdt=30000, months=6,
-        monthly_surplus_bdt=2483.30, monthly_outflow_bdt=37060.80, monthly_fee_bdt=320,
+        monthly_surplus_bdt=600, monthly_outflow_bdt=37060.80, monthly_fee_bdt=320,
     )
     assert solved.feasible is False
     assert solved.feasible_monthly_bdt == 0.0
     by_kind = {item.kind: item for item in solved.trade_offs}
     assert by_kind["smaller_goal"].goal_bdt is None
     assert by_kind["smaller_goal"].months is None
-    assert "0" not in by_kind["smaller_goal"].description
+    assert by_kind["smaller_goal"].code == "no_room"
     assert by_kind["longer_time"].months is None
-    assert "6" not in by_kind["longer_time"].description
+    assert by_kind["longer_time"].code == "no_room"
     # the spending lever is then the only real option, so it must state the gap
-    assert "5,000" in by_kind["spending_lever"].description
+    assert by_kind["spending_lever"].code == "free_up"
+    assert by_kind["spending_lever"].gap_bdt == pytest.approx(5000)
 
 
 def test_timeline_trade_off_never_shortens_the_requested_time() -> None:
@@ -119,20 +121,60 @@ def test_timeline_trade_off_never_shortens_the_requested_time() -> None:
     smaller = next(item for item in solved.trade_offs if item.kind == "smaller_goal")
     assert solved.feasible is True
     assert longer.months == 6
-    assert "no extra time" in longer.description
+    assert longer.code == "fits"
     assert smaller.months == 6
     assert smaller.goal_bdt == pytest.approx(30000)
-    assert "already" in smaller.description
+    assert smaller.code == "fits"
 
 
 def test_timeline_trade_off_extends_when_the_goal_is_too_big() -> None:
-    """6,200/month reaches 30,000 in 5 months, but the user asked for 6 — so with
-    a tight-but-real budget the solver must stretch past the request, never below it."""
+    """The goal and the buffer together have to fit into the longer plan."""
     solved = savings_solver.solve(
         goal_bdt=30000, months=3,
         monthly_surplus_bdt=8600, monthly_outflow_bdt=24000,
     )
     longer = next(item for item in solved.trade_offs if item.kind == "longer_time")
-    assert longer.months == 5  # ceil(30,000 / 6,200) = 5, which is more than the 3 asked
-    assert "5 months" in longer.description
+    assert longer.months == 4  # ceil((30,000 + 2,400) / 8,600) = 4, more than the 3 asked
+    assert longer.code == "extend_to"
+
+
+@pytest.mark.parametrize("surplus", [900, 1500, 2483.3, 4999, 8600])
+@pytest.mark.parametrize("months", [1, 3, 6, 12])
+def test_every_suggested_plan_fits_when_it_is_checked(surplus: float, months: int) -> None:
+    """Pressing "Check this instead" must never answer that the suggestion does not fit."""
+    ask = {"monthly_surplus_bdt": surplus, "monthly_outflow_bdt": 24000}
+    solved = savings_solver.solve(goal_bdt=30000, months=months, **ask)
+    for option in solved.trade_offs:
+        if option.code == "extend_to":
+            assert option.months is not None and months < option.months <= savings_solver.MAX_MONTHS
+            assert savings_solver.solve(goal_bdt=30000, months=option.months, **ask).feasible
+        if option.code == "reduce_to":
+            # The screen rounds the smaller goal down to a whole hundred.
+            assert option.goal_bdt is not None
+            goal = option.goal_bdt // 100 * 100
+            assert goal == 0 or savings_solver.solve(goal_bdt=goal, months=months, **ask).feasible
+
+
+def test_taking_longer_can_help_when_the_buffer_eats_a_short_plan() -> None:
+    solved = savings_solver.solve(goal_bdt=9000, months=1, monthly_surplus_bdt=2000, monthly_outflow_bdt=24000)
+    codes = {item.kind: (item.code, item.months) for item in solved.trade_offs}
+    assert codes["smaller_goal"] == ("no_room", None)
+    assert codes["longer_time"] == ("extend_to", 6)
+
+
+def test_every_trade_off_has_wording_in_both_languages() -> None:
+    """A new code without a sentence must fail here, not on somebody's screen."""
+    from dataclasses import asdict
+
+    from backend.genai import phrases
+
+    cases = [(8600, 6), (8600, 3), (100, 6)]
+    for surplus, months in cases:
+        solved = savings_solver.solve(
+            goal_bdt=30000, months=months, monthly_surplus_bdt=surplus, monthly_outflow_bdt=24000
+        )
+        for option in solved.trade_offs:
+            bangla_text = phrases.trade_off(asdict(option), "bn")
+            assert phrases.trade_off(asdict(option), "en")
+            assert not any(char.isascii() and char.isalnum() for char in bangla_text)
 

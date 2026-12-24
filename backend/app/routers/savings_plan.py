@@ -67,13 +67,15 @@ def get_plan(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     trade_offs = [
         _tradeoff_adapter.validate_python({
-            "action": _ACTION_BY_KIND.get(item["kind"], "reduce"),
+            "kind": item["kind"],
+            "code": item["code"],
+            "action": _ACTION_BY_KIND[item["kind"]],
             "title": item["description"],
             "description": item["description"],
             "months": item.get("months"),
             "target_bdt": item.get("goal_bdt"),
             "monthly_amount_bdt": item.get("monthly_bdt"),
-            "monthly_effect_bdt": None,
+            "monthly_effect_bdt": item.get("gap_bdt"),
         })
         for item in payload["trade_offs"]
         if item["kind"] != "do_nothing"
@@ -86,6 +88,7 @@ def get_plan(
         required_monthly_bdt=payload["required_monthly_bdt"],
         forecasted_surplus_bdt=payload["forecasted_surplus_bdt"],
         safety_buffer_bdt=payload["safety_buffer_bdt"],
+        buffer_monthly_bdt=payload["buffer_monthly_bdt"],
         feasible_monthly_bdt=payload["feasible_monthly_bdt"],
         arithmetic=payload["arithmetic"],
         trade_offs=trade_offs,
