@@ -18,8 +18,11 @@ from pydantic import ValidationError
 
 from backend.app.schemas import ForecastRequest
 from backend.app.services import forecast_service, plan_service
+from backend.data import features as user_features
+from backend.data import generator
 from backend.data import split as split_module
 from backend.ml import baselines, dataset, evaluate, explain as ml_explain, forecast
+from backend.rules import typical_month
 
 DEMO_USER = "rahim"
 
@@ -283,12 +286,13 @@ def test_forecast_returns_fourteen_days_and_a_verdict(small_db, empty_artifacts:
     assert set(payload["pressure_days"]) <= {day["date"] for day in payload["days"]}
 
 
-def test_forecast_monthly_net_matches_the_daily_rows(small_db, empty_artifacts: str) -> None:
+def test_forecast_totals_match_the_daily_rows(small_db, empty_artifacts: str) -> None:
     payload = forecast_service.build_forecast(
         DEMO_USER, horizon_days=14, db_path=small_db, artifact_dir=empty_artifacts
     )
     window_net = sum(day["predicted_net_bdt"] for day in payload["days"])
-    assert payload["monthly_net"] == pytest.approx(window_net * 30 / 14, rel=1e-6)
+    assert payload["window_net"] == pytest.approx(window_net, abs=0.1)
+
 
 def test_forecast_can_switch_pressure_days_off(small_db, empty_artifacts: str) -> None:
     payload = forecast_service.build_forecast(
@@ -303,23 +307,29 @@ def test_forecast_rejects_unknown_users(small_db, empty_artifacts: str) -> None:
         forecast_service.build_forecast("nobody", db_path=small_db, artifact_dir=empty_artifacts)
 
 
-def test_plan_is_solved_from_the_forecast_surplus(small_db, empty_artifacts: str) -> None:
+def test_plan_is_solved_from_the_users_own_months(small_db, empty_artifacts: str) -> None:
     outlook = forecast_service.build_forecast(
         DEMO_USER, db_path=small_db, artifact_dir=empty_artifacts
     )
     plan = plan_service.build_plan(
         DEMO_USER, goal_bdt=30000, months=6, db_path=small_db, artifact_dir=empty_artifacts
     )
-    assert plan["forecasted_surplus_bdt"] == pytest.approx(max(outlook["monthly_net"], 0.0), abs=0.01)
+    transactions = user_features.load_transactions(small_db, [DEMO_USER])
+    month = typical_month.measure(
+        dataset.complete_calendar(dataset.daily_flows(transactions, generator.load_config()))
+    )
+    assert month.months >= 1
+    assert plan["forecasted_surplus_bdt"] == pytest.approx(max(month.surplus_bdt, 0.0), abs=0.01)
     assert plan["required_monthly_bdt"] == pytest.approx(5000.0)
     assert plan["safety_buffer_bdt"] == pytest.approx(
-        outlook["monthly_outflow"] * forecast_service.SAFETY_BUFFER_DAYS / 30.0, abs=0.01
+        month.outflow_bdt * forecast_service.SAFETY_BUFFER_DAYS / 30.0, abs=0.01
     )
     assert len(plan["arithmetic"]) == 4
     assert plan["feasible"] is (plan["required_monthly_bdt"] <= plan["feasible_monthly_bdt"])
     assert plan["do_nothing"]["horizon_months"] == 6
     assert plan["pressure_days"] == outlook["pressure_days"]
-    assert plan["provenance"]["assumption"]
+    assert plan["provenance"]["code"] == "full_months"
+    assert plan["provenance"]["params"]["months"] == month.months
 
 
 def test_plan_verdict_follows_the_arithmetic(small_db, empty_artifacts: str) -> None:
@@ -438,17 +448,15 @@ def test_read_booster_text_normalizes_crlf_to_lf() -> None:
     """C1: the loader must not choke on CRLF boosters.
 
     ``lgb.Booster(model_file=...)`` aborts the whole process when a booster
-    file has CRLF endings. ``_read_booster_text`` collapses CRLF -> LF before
+    file has CRLF endings. ``read_booster_text`` collapses CRLF -> LF before
     handing the text to LightGBM, so a CRLF artifact degrades instead of
     aborting.
     """
-    import tempfile
-
     with tempfile.NamedTemporaryFile("wb", delete=False) as handle:
         handle.write(b"lightgbm version = 4.7.0\r\ndata pointer = 0\r\n")
         tmp_path = handle.name
     try:
-        text = forecast._read_booster_text(Path(tmp_path))
+        text = forecast.read_booster_text(Path(tmp_path))
     finally:
         os.remove(tmp_path)
     assert chr(13) not in text

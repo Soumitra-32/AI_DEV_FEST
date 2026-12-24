@@ -1,19 +1,26 @@
 """Forecast service: model predictions shaped into the frozen API contract.
 
 Serving path: last-28-day history -> LightGBM 14-day means -> calendar
-spread -> per-day rows + pressure days. Falls back to the trailing-average
-shape when artifacts are missing, so the API degrades instead of failing
-(the provenance ``source`` says which path served the request).
+spread -> per-day rows, calibrated range, safe-to-spend and pressure days.
+Falls back to the trailing-average shape when artifacts are missing, so the API
+degrades instead of failing (the provenance ``source`` says which path served
+the request).
+
+Net always means ``inflow - outflow - fees``, the same definition the net model
+is trained on, so a day's figures add up on the card.
 """
 
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+import logging
+from dataclasses import asdict, dataclass
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import pandas as pd
+from lightgbm.basic import LightGBMError
 
 from backend.data import features as user_features
 from backend.data import generator
@@ -21,9 +28,20 @@ from backend.ml import dataset as forecast_dataset
 from backend.ml import evaluate as forecast_evaluate
 from backend.ml import explain as ml_explain
 from backend.ml import forecast as forecast_model
+from backend.ml import intervals
 from backend.rules import pressure_days as pressure_rules
+from backend.rules import safe_to_spend as safe_rules
+from backend.rules import savings_solver
 
-SAFETY_BUFFER_DAYS = 3.0
+logger = logging.getLogger("shonchoy.forecast_service")
+
+#: What can go wrong reading model files: missing, truncated, or not a booster.
+ARTIFACT_ERRORS = (OSError, ValueError, KeyError, RuntimeError, LightGBMError)
+
+#: The day before the month-end squeeze starts, so the window opens on the 28th.
+MONTH_END_AS_OF_DAY = forecast_evaluate.PRESSURE_WINDOW_START_DAY - 1
+
+SAFETY_BUFFER_DAYS = savings_solver.SAFETY_BUFFER_DAYS
 METRICS_FILE = forecast_evaluate.METRICS_FILE
 
 #: GAP-01 guard: the served window net must stay consistent with the served
@@ -31,10 +49,10 @@ METRICS_FILE = forecast_evaluate.METRICS_FILE
 #: (Rahim: residual ≈ −৳400/day against his own trailing mean, backtest bias
 #: −৳5.4k/14d vs anchor −৳0.2k, confirmed across two retrains), so when the
 #: model disagrees with the user's own flows beyond tolerance the trailing
-#: 28-day anchor level is served instead — with model weekday shapes, and the
+#: 28-day anchor level is served instead — with the user's calendar shape, and the
 #: provenance says so. Anchors are mutually consistent by construction
-#: (mean(net) == mean(inflow) − mean(outflow)), so the card always agrees
-#: with itself. The tolerance floor keeps near-zero nets from flip-flopping.
+#: (mean(net) == mean(inflow) − mean(outflow) − mean(fees)), so the card always
+#: agrees with itself. The tolerance floor keeps near-zero nets from flip-flopping.
 NET_GUARD_TOLERANCE = 0.15
 NET_GUARD_FLOOR_BDT = 500.0
 
@@ -98,37 +116,68 @@ def _metrics_block(artifact_dir: str | Path) -> Optional[dict[str, Any]]:
     return block
 
 
-def _month_scale(transactions: pd.DataFrame) -> dict[str, float]:
-    """Scale observed daily means to a month (from this user's history)."""
-    frame = transactions.copy()
-    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
-    days = int(frame["timestamp"].dt.normalize().nunique()) or 1
-    is_income = frame["type"].eq("income")
-    inflow = float(frame.loc[is_income, "amount_bdt"].sum())
-    outflow = float(frame.loc[~frame["type"].eq("income"), "amount_bdt"].sum())
-    fees = float(frame["fee_bdt"].sum())
-    return {
-        "monthly_inflow": inflow / days * 30.0,
-        "monthly_outflow": outflow / days * 30.0,
-        "monthly_fees": fees / days * 30.0,
-        "monthly_net": (inflow - outflow - fees) / days * 30.0,
-    }
+@dataclass(frozen=True)
+class _Level:
+    """Mean daily flows to serve, and which engine they came from."""
+
+    inflow: float
+    outflow: float
+    fee: float
+    net: float
+    net_source: Literal["model", "difference", "anchor"]
+    code: Literal["model", "anchor_level", "anchor_flows", "rule"]
+    params: dict[str, float]
 
 
-def _last_feature_row(daily: pd.DataFrame):
+def _history(
+    transactions: pd.DataFrame, cfg: Any, cutoff: Optional[pd.Timestamp]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(transactions, daily)`` known at the cutoff; nothing later may leak in."""
+    known = transactions
+    if cutoff is not None:
+        stamps = pd.to_datetime(transactions["timestamp"])
+        known = transactions.loc[stamps < cutoff + pd.Timedelta(days=1)]
+        if known.empty:
+            raise ValueError(f"no history on or before as_of {cutoff.date().isoformat()!r}")
+    daily = forecast_dataset.complete_calendar(forecast_dataset.daily_flows(known, cfg))
+    return known, daily
+
+
+def _cutoff(as_of: Any, window: str, transactions: pd.DataFrame) -> Optional[pd.Timestamp]:
+    """The last day of history to use, or ``None`` for everything."""
+    if as_of is not None:
+        try:
+            return pd.to_datetime(as_of).normalize()
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"as_of must be an ISO date, got {as_of!r}") from exc
+    if window != "month_end":
+        return None
+    last = pd.to_datetime(transactions["timestamp"]).max().normalize()
+    if last.day < MONTH_END_AS_OF_DAY:
+        last = last - pd.offsets.MonthEnd(1)
+    return last.replace(day=MONTH_END_AS_OF_DAY)
+
+
+def _last_feature_row(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.Timestamp]:
     featured = forecast_dataset.add_history(daily)
     if featured.empty:
         raise ValueError("not enough history to forecast (need 28 days)")
     last = featured.sort_values("date").iloc[[-1]]
-    return last, pd.to_datetime(last["date"].iloc[0])
+    return last, pd.Timestamp(last["date"].iloc[0]).normalize()
 
 
 def _opening_balance(transactions: pd.DataFrame) -> float:
-    frame = transactions.sort_values("timestamp")
-    if frame.empty:
-        return 0.0
-    return float(frame["balance_after"].iloc[-1])
+    return float(transactions.sort_values("timestamp", kind="stable")["balance_after"].iloc[-1])
 
+
+def _trailing_level(daily: pd.DataFrame, days: int) -> tuple[float, float, float]:
+    """Mean daily ``(inflow, outflow, fee)`` over the last ``days`` calendar days."""
+    tail = daily.sort_values("date").tail(days)
+    return (
+        float(tail["inflow_bdt"].mean()),
+        float(tail["outflow_bdt"].mean()),
+        float(tail["fee_bdt"].mean()),
+    )
 
 
 def _net_level_check(
@@ -137,14 +186,12 @@ def _net_level_check(
     horizon_days: int = forecast_model.HORIZON_DAYS,
     min_origins: int = NET_LEVEL_BACKTEST_MIN_ORIGINS,
 ) -> Optional[tuple[float, float, int]]:
-    """Roll the net model over this user's own history, goalpost-by-goalpost.
+    """Roll the net model over this user's own history, two weeks at a time.
 
-    Walks the user's calendar in ``horizon_days`` steps, and at each origin asks
-    the model what the *next* ``horizon_days`` mean net would be, then compares
-    that with what actually happened and with what the user's own trailing
-    28-day mean would have said. Returns
-    ``(mean model error, mean anchor error, origins)`` or ``None`` when there is
-    not enough history to say anything.
+    At each origin the model's next-``horizon_days`` net is compared with what
+    actually happened and with what the user's own trailing 28-day mean would
+    have said. Returns ``(mean model error, mean anchor error, origins)`` or
+    ``None`` when there is not enough history to say anything.
 
     Every origin uses only data up to that origin (``add_history`` builds the
     lookback features from the passed slice), so this measures the model the way
@@ -155,25 +202,177 @@ def _net_level_check(
     model_error, anchor_error, origins = 0.0, 0.0, 0
     for end in range(60, len(ordered) - step, step):
         history = ordered.iloc[:end]
-        future = ordered.iloc[end:end + step]
-        if future.empty:
-            continue
+        actual = float(ordered["net_bdt"].iloc[end:end + step].sum())
         featured = forecast_dataset.add_history(history)
         if featured.empty:
             continue
-        actual = float((future["inflow_bdt"] - future["outflow_bdt"]).sum())
         means = forecast_model.predict_mean(
             featured.sort_values("date").iloc[[-1]], boosters=boosters
         )
-        predicted = float(means["mean_net"].iloc[0]) * step
-        tail = history.tail(28)
-        anchor = float((tail["inflow_bdt"] - tail["outflow_bdt"]).mean()) * step
-        model_error += predicted - actual
-        anchor_error += anchor - actual
+        model_error += float(means["mean_net"].iloc[0]) * step - actual
+        anchor_error += float(history["net_bdt"].tail(28).mean()) * step - actual
         origins += 1
     if origins < max(int(min_origins), 1):
         return None
     return model_error / origins, anchor_error / origins, origins
+
+
+def _serve_level(
+    daily: pd.DataFrame, last_row: pd.DataFrame, artifacts: Path, horizon_days: int
+) -> _Level:
+    """Choose the level to serve: the model, the user's own trailing mean, or the rule.
+
+    GAP-01 net guard: the net model is biased for earners outside the training
+    support, while the inflow/outflow models are well-measured. The model's net is
+    served only when it agrees with its own flows *and* beats the user's trailing
+    mean on the user's own past.
+    """
+    _, _, fee = _trailing_level(daily, 28)
+    try:
+        boosters = forecast_model.load(artifacts)
+        means = forecast_model.predict_mean(last_row, boosters=boosters)
+    except ARTIFACT_ERRORS as exc:
+        logger.warning("serving the trailing-average forecast: %s: %s", type(exc).__name__, exc)
+        inflow, outflow, fee = _trailing_level(daily, 7)
+        return _Level(inflow, outflow, fee, inflow - outflow - fee, "difference", "rule", {})
+
+    inflow = float(means["mean_inflow"].iloc[0])
+    outflow = float(means["mean_outflow"].iloc[0])
+    implied = inflow - outflow - fee
+    if str(means["net_source"].iloc[0]) != "model":
+        return _Level(inflow, outflow, fee, implied, "difference", "model", {})
+
+    net = float(means["mean_net"].iloc[0])
+    gap = abs(net - implied) * horizon_days
+    tolerance = max(NET_GUARD_TOLERANCE * abs(implied) * horizon_days, NET_GUARD_FLOOR_BDT)
+    anchor_in, anchor_out, anchor_fee = _trailing_level(daily, 28)
+    anchor_net = anchor_in - anchor_out - anchor_fee
+    if gap > tolerance:
+        return _Level(
+            anchor_in, anchor_out, anchor_fee, anchor_net, "anchor", "anchor_flows", {"gap_bdt": round(gap, 2)}
+        )
+    checked = _net_level_check(daily, boosters)
+    if checked is not None and abs(checked[0]) > abs(checked[1]) + NET_LEVEL_REQUIRED_IMPROVEMENT:
+        return _Level(
+            anchor_in, anchor_out, anchor_fee, anchor_net, "anchor", "anchor_level",
+            {
+                "windows": checked[2],
+                "model_miss_bdt": round(abs(checked[0]), 2),
+                "own_average_miss_bdt": round(abs(checked[1]), 2),
+            },
+        )
+    return _Level(inflow, outflow, fee, net, "model", "model", {})
+
+
+def _daily_rows(
+    level: _Level, daily: pd.DataFrame, start: pd.Timestamp, horizon_days: int
+) -> list[dict[str, Any]]:
+    """Spread the level over the calendar; every row balances to its own net."""
+    user_id = str(daily["user_id"].iloc[0])
+    means = pd.DataFrame({
+        "mean_inflow": [level.inflow], "mean_outflow": [level.outflow], "mean_net": [level.net],
+        "net_source": ["model" if level.net_source == "model" else "difference"],
+    })
+    spread = forecast_evaluate.spread_predictions(
+        pd.DataFrame({"user_id": [user_id], "date": [start]}), means, daily, horizon_days,
+    )
+    total_outflow = float(spread["predicted_outflow"].sum())
+    rows = []
+    for _, row in spread.iterrows():
+        inflow, outflow = float(row["predicted_inflow"]), float(row["predicted_outflow"])
+        # Fees ride on money going out, so they follow the outflow shape.
+        share = outflow / total_outflow if total_outflow > 0 else 1.0 / horizon_days
+        fee = level.fee * horizon_days * share
+        net = float(row["predicted_net"]) if level.net_source == "model" else inflow - outflow - fee
+        rows.append({
+            "date": (start + timedelta(days=int(row["horizon"]))).date().isoformat(),
+            "inflow": inflow, "outflow": outflow, "fee": fee, "net": net,
+        })
+    return rows
+
+
+@dataclass(frozen=True)
+class _Band:
+    """Cumulative-net range per day, plus the extra margin under its lowest point."""
+
+    low: list[float]
+    high: list[float]
+    floor_margin: float
+
+
+def _band(
+    last_row: pd.DataFrame, daily: pd.DataFrame, artifacts: Path, horizon_days: int
+) -> Optional[_Band]:
+    """The calibrated range, or ``None`` when none covers this horizon."""
+    if horizon_days > forecast_model.HORIZON_DAYS:
+        return None
+    try:
+        model = intervals.load(artifacts)
+        if model is None:
+            return None
+        scaled = intervals.attach_scale(last_row, daily)
+        low, high = intervals.predict(model, scaled, horizon_days)
+        margin = float(intervals.floor_margin(model, scaled)[0])
+    except ARTIFACT_ERRORS as exc:
+        logger.warning("serving the forecast without its range: %s: %s", type(exc).__name__, exc)
+        return None
+    return _Band(low[0].tolist(), high[0].tolist(), margin)
+
+
+def _range_block(artifact_dir: Path) -> Optional[dict[str, Any]]:
+    """The range's target and its measured behaviour on held-out users."""
+    scores = forecast_evaluate.read_metrics(artifact_dir).get("forecast_range")
+    if not isinstance(scores, dict):
+        return None
+    return {
+        "target_coverage_pct": scores["target_coverage_pct"],
+        "measured_coverage_pct": scores["model"]["coverage_pct"],
+        "floor_held_pct": scores["floor_held_pct"],
+        "test_users": scores["test_users"],
+    }
+
+
+def _provenance(
+    level: _Level, horizon_days: int, start: date, window_net: float, pressure: dict[str, str]
+) -> dict[str, Any]:
+    first = (start + timedelta(days=1)).isoformat()
+    prediction = f"Next {horizon_days} days from {first}: net about {window_net:,.0f} taka after fees."
+    cushion = f"the wallet keeps a {SAFETY_BUFFER_DAYS:g}-day spending cushion"
+    if level.code == "model":
+        assumption = f"14-day mean flow from the trained model, spread by your own calendar pattern; {cushion}."
+    elif level.code == "anchor_level":
+        assumption = (
+            "Level from your own trailing-28-day average (anchor fallback): on your last "
+            f"{level.params['windows']} two-week stretches the net model missed by "
+            f"{level.params['model_miss_bdt']:,.0f} taka against "
+            f"{level.params['own_average_miss_bdt']:,.0f} for your own average."
+        )
+    elif level.code == "anchor_flows":
+        assumption = (
+            "Level from your own trailing-28-day average (anchor fallback): the net model "
+            "disagreed with your own flows beyond tolerance."
+        )
+    else:
+        assumption = "Trailing 7-day average, because the trained model could not be loaded."
+    if pressure:
+        tightest = min(pressure)
+        explanation = f"First tight day is {tightest}; {len(pressure)} pressure day(s) in this window."
+    else:
+        explanation = "No pressure day in this window — the wallet stays above the buffer."
+    return {
+        "prediction": prediction,
+        "assumption": assumption,
+        "explanation": explanation,
+        "source": "rule" if level.code == "rule" else "model",
+        "code": level.code,
+        "params": {
+            **level.params,
+            "horizon_days": horizon_days,
+            "window_net_bdt": round(window_net, 2),
+            "buffer_days": SAFETY_BUFFER_DAYS,
+            "pressure_days": len(pressure),
+        },
+    }
 
 
 def build_forecast(
@@ -184,194 +383,76 @@ def build_forecast(
     artifact_dir: str | Path | None = None,
     safety_buffer_bdt: Optional[float] = None,
     as_of: Any = None,
+    window: Literal["latest", "month_end"] = "latest",
     include_drivers: bool = False,
     language: str = "bn",
 ) -> dict[str, Any]:
     """Build the ``ForecastResponse`` payload for one user.
 
-    ``as_of`` (ISO date, server-side) places the window: only history on or
-    before that date is used, so the 14-day outlook can cover month-end days
-    28–31. Without it the window starts at the latest history (the dataset
-    ends 2025-06-30, so the default window is always Jul 1–14 and the
-    days-28–31 story can never appear).
+    ``as_of`` (ISO date) or ``window="month_end"`` places the window: only
+    history on or before that date is used — flows, balance and shape alike — so
+    a past window is forecast exactly as it would have been on the day.
     """
     path = Path(db_path) if db_path else user_features.default_db_path()
     artifacts = Path(artifact_dir) if artifact_dir else forecast_model.ARTIFACT_DIR
     transactions = user_features.load_transactions(path, [user_id])
     if transactions.empty:
         raise KeyError(f"unknown user {user_id}")
-    cfg = generator.load_config()
-    daily = forecast_dataset.daily_flows(transactions, cfg)
-    if as_of is not None:
-        try:
-            cutoff = pd.to_datetime(as_of).normalize()
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"as_of must be an ISO date, got {as_of!r}") from exc
-        daily = daily[pd.to_datetime(daily["date"]) <= cutoff]
-        if daily.empty:
-            raise ValueError(f"no history on or before as_of {as_of!r}")
-    last_row, last_date = _last_feature_row(daily)
-    start = last_date.normalize()
+    cutoff = _cutoff(as_of, window, transactions)
+    transactions, daily = _history(transactions, generator.load_config(), cutoff)
+    last_row, start = _last_feature_row(daily)
     horizon_days = max(1, min(int(horizon_days), 60))
 
-    try:
-        boosters: Any = forecast_model.load(artifacts)
-        mean_flows = forecast_model.predict_mean(last_row, boosters=boosters)
-        source = "model"
-    except Exception:
-        boosters = None
-        tail = daily.sort_values("date").tail(7)
-        mean_in = float(tail["inflow_bdt"].mean() or 0.0)
-        mean_out = float(tail["outflow_bdt"].mean() or 0.0)
-        mean_flows = pd.DataFrame({
-            "mean_inflow": [mean_in],
-            "mean_outflow": [mean_out],
-            "mean_net": [mean_in - mean_out],
-            "net_source": ["difference"],
-        })
-        source = "rule"
-    spread = forecast_evaluate.spread_predictions(
-        pd.DataFrame({"user_id": [user_id], "date": [start]}),
-        mean_flows, daily, horizon_days,
+    level = _serve_level(daily, last_row, artifacts, horizon_days)
+    rows = _daily_rows(level, daily, start, horizon_days)
+    window_net = sum(row["net"] for row in rows)
+    buffer_bdt = (
+        float(safety_buffer_bdt)
+        if safety_buffer_bdt is not None
+        else sum(row["outflow"] for row in rows) / horizon_days * SAFETY_BUFFER_DAYS
     )
-    # GAP-01 net guard: the net model is biased for earners outside the
-    # training support, while the inflow/outflow models are well-measured.
-    # When the model window total disagrees with inflow−outflow beyond
-    # tolerance, serve the flow-consistent figure (per-day inflow−outflow)
-    # and record it — never silently serve a contradictory net.
-    inflow_total = float(spread["predicted_inflow"].sum())
-    outflow_total = float(spread["predicted_outflow"].sum())
-    model_total = float(spread["predicted_net"].sum())
-    diff_total = inflow_total - outflow_total
-    tolerance = max(NET_GUARD_TOLERANCE * abs(diff_total), NET_GUARD_FLOOR_BDT)
-    guard_engaged = source == "model" and abs(model_total - diff_total) > tolerance
-    guard_reason = "flows" if guard_engaged else ""
-    level: Optional[tuple[float, float, int]] = None
-    if source == "model" and not guard_engaged:
-        # The tolerance check only proves the three boosters agree with *each
-        # other*. Score the net model against what actually happened before
-        # trusting its level -- see NET_LEVEL_BACKTEST_MIN_ORIGINS. The boosters
-        # are the ones already loaded for the prediction above, so this costs
-        # feature builds, not model parses.
-        if boosters:
-            level = _net_level_check(daily, boosters)
-        if level is not None and abs(level[0]) > abs(level[1]) + NET_LEVEL_REQUIRED_IMPROVEMENT:
-            guard_engaged = True
-            guard_reason = "level"
-    if guard_engaged:
-        # Anchor fallback: the model is off for this user, so serve the
-        # user's own trailing-28-day level with the model's calendar shape.
-        # Re-spread from anchor means (no net_source column, so the spread
-        # labels it "model"; corrected to "anchor" below).
-        tail = daily.sort_values("date").tail(28)
-        anchor_in = float(tail["inflow_bdt"].mean())
-        anchor_out = float(tail["outflow_bdt"].mean())
-        anchor_flows = pd.DataFrame({
-            "mean_inflow": [anchor_in],
-            "mean_outflow": [anchor_out],
-            "mean_net": [anchor_in - anchor_out],
-        })
-        spread = forecast_evaluate.spread_predictions(
-            pd.DataFrame({"user_id": [user_id], "date": [start]}),
-            anchor_flows, daily, horizon_days,
-        )
-        net_source = "anchor"
-    else:
-        net_source = str(spread["net_source"].iloc[0]) if "net_source" in spread else "difference"
-    month = _month_scale(transactions)
-    if safety_buffer_bdt is not None:
-        buffer_bdt = float(safety_buffer_bdt)
-    else:
-        buffer_bdt = month["monthly_outflow"] * SAFETY_BUFFER_DAYS / 30.0
-
-    served_rows: list[tuple[str, float, float, float]] = []
-    for _, row in spread.iterrows():
-        day_date = (start + timedelta(days=int(row["horizon"]))).date()
-        inflow = max(float(row["predicted_inflow"]), 0.0)
-        outflow = max(float(row["predicted_outflow"]), 0.0)
-        # Net is flow-consistent whenever the guard engages (or no net model
-        # served one): the solver reads net, so it must never contradict the
-        # served inflow and outflow on the same card. Under the anchor
-        # fallback the spread was rebuilt from anchor totals, so per-day
-        # inflow−outflow sums to the anchor level exactly.
-        if guard_engaged or net_source == "difference":
-            net = inflow - outflow
-        else:
-            net = float(row["predicted_net"])
-        served_rows.append((day_date.isoformat(), inflow, outflow, net))
 
     opening = _opening_balance(transactions)
+    pressure: dict[str, str] = {}
+    if include_pressure_days:
+        preview = [{"date": row["date"], "predicted_net_bdt": row["net"]} for row in rows]
+        pressure = {
+            item.date: item.reason_code
+            for item in pressure_rules.detect(preview, opening, buffer_bdt)
+        }
+
+    band = _band(last_row, daily, artifacts, horizon_days)
     days: list[dict[str, Any]] = []
     running = opening
-    pressure_by_date = {}
-    if include_pressure_days:
-        preview = [
-            {"date": day_date, "predicted_net_bdt": round(net, 2)}
-            for day_date, _, _, net in served_rows
-        ]
-        for item in pressure_rules.detect(preview, opening, buffer_bdt):
-            pressure_by_date[item.date] = item.reason_code
-    for day_date, inflow, outflow, net in served_rows:
-        running += net
-        reason = pressure_by_date.get(day_date)
+    for index, row in enumerate(rows):
+        running += row["net"]
+        # The served line may come from the user's own average while the range comes
+        # from the quantile models, so the range is widened to always contain it.
+        low = min(opening + band.low[index], running) if band else None
+        high = max(opening + band.high[index], running) if band else None
         days.append({
-            "date": day_date,
-            "predicted_inflow_bdt": round(inflow, 2),
-            "predicted_outflow_bdt": round(outflow, 2),
-            "predicted_net_bdt": round(net, 2),
+            "date": row["date"],
+            "predicted_inflow_bdt": round(row["inflow"], 2),
+            "predicted_outflow_bdt": round(row["outflow"], 2),
+            "predicted_fee_bdt": round(row["fee"], 2),
+            "predicted_net_bdt": round(row["net"], 2),
             "predicted_balance_bdt": round(running, 2),
-            "is_pressure_day": reason is not None,
-            "pressure_reason": reason,
+            "balance_low_bdt": None if low is None else round(low, 2),
+            "balance_high_bdt": None if high is None else round(high, 2),
+            "is_pressure_day": row["date"] in pressure,
+            "pressure_reason": pressure.get(row["date"]),
         })
-    pressure_dates = sorted(pressure_by_date)
-    n_pressure = len(pressure_dates)
-    # The served total: what the daily rows (and balances) actually sum to.
-    window_net = sum(day["predicted_net_bdt"] for day in days)
-    window_inflow = sum(day["predicted_inflow_bdt"] for day in days)
-    window_outflow = sum(day["predicted_outflow_bdt"] for day in days)
-    scale = 30.0 / max(horizon_days, 1)
-    monthly_net = window_net * scale
-    # Monthly flows are the served window scaled up — never history means:
-    # the card's net must equal its inflow minus outflow (GAP-01: the old
-    # history-based inflow/outflow disagreed with the served net by ~৳7k/mo).
-    monthly_inflow = window_inflow * scale
-    monthly_outflow = window_outflow * scale
+    safe = safe_rules.compute(
+        [(day["date"], day["balance_low_bdt"] if band else day["predicted_balance_bdt"]) for day in days],
+        opening_balance_bdt=opening,
+        safety_buffer_bdt=buffer_bdt,
+        basis="range" if band else "forecast",
+        margin_bdt=band.floor_margin if band else 0.0,
+    )
 
-    range_start = (start + timedelta(days=1)).date().isoformat()
-    range_end = (start + timedelta(days=horizon_days)).date().isoformat()
-    if source == "model" and not guard_engaged:
-        prediction = f"Next {horizon_days} days from {range_start}: net about {window_net:,.0f} taka."
-        assumption = (
-            "14-day mean flow from the trained model, spread by your own weekday "
-            f"pattern; the wallet keeps a {SAFETY_BUFFER_DAYS:g}-day spending cushion."
-        )
-    elif source == "model":
-        prediction = f"Next {horizon_days} days from {range_start}: net about {window_net:,.0f} taka."
-        if guard_reason == "level" and level is not None:
-            detail = (
-                f"backtested on your own last {level[2]} two-week stretches, the net model "
-                f"missed by {abs(level[0]):,.0f} taka against {abs(level[1]):,.0f} for your "
-                "own trailing average"
-            )
-        else:
-            detail = "the net model disagreed with your own flows beyond tolerance"
-        assumption = (
-            "Level from your own trailing-28-day average with the model's "
-            f"weekday shape: {detail}, so its level was set aside "
-            "(anchor fallback)."
-        )
-    else:
-        prediction = f"Baseline outlook for {range_start} to {range_end} (model unavailable)."
-        assumption = "Trailing 7-day average, because the trained model could not be loaded."
-    if n_pressure:
-        explanation = f"Tightest day is {pressure_dates[0]} ({pressure_by_date[pressure_dates[0]]}); {n_pressure} pressure day(s)."
-    else:
-        explanation = "No pressure day in this window — the wallet stays above the buffer."
-    # The SHAP "why" behind the outflow model's number — what the forecast
-    # card shows under the chart. ``ml.explain`` degrades to an empty list
-    # when shap or the artifacts are unavailable, so serving never fails
-    # here. It is opt-in because callers that only read the numbers (the
-    # savings solver) should not pay for an explainer they never show.
+    # The SHAP "why" behind the outflow model's number. ``ml.explain`` degrades to
+    # an empty list when shap or the artifacts are unavailable. Opt-in because
+    # callers that only read the numbers should not pay for an explainer.
     drivers: list[dict[str, Any]] = []
     if include_drivers:
         drivers = [
@@ -381,17 +462,22 @@ def build_forecast(
             )
         ]
     return {
-        "days": days, "pressure_days": pressure_dates,
+        "days": days,
+        "pressure_days": sorted(pressure),
         "drivers": drivers,
-        "monthly_net": round(monthly_net, 2),
-        "monthly_inflow": round(monthly_inflow, 2),
-        "monthly_outflow": round(monthly_outflow, 2),
-        "monthly_fees": round(month["monthly_fees"], 2),
+        "window_net": round(window_net, 2),
+        "window_inflow": round(sum(row["inflow"] for row in rows), 2),
+        "window_outflow": round(sum(row["outflow"] for row in rows), 2),
+        "window_fees": round(sum(row["fee"] for row in rows), 2),
         "safety_buffer_bdt": round(buffer_bdt, 2),
         "opening_balance_bdt": round(opening, 2),
+        "safe_to_spend": asdict(safe),
+        "range": _range_block(artifacts) if band else None,
+        "month_end_lift_pct": round(
+            (forecast_evaluate.month_end_lift(daily).get(user_id, 1.0) - 1.0) * 100.0, 1
+        ),
         "generated_from": start.date().isoformat(),
-        "net_source": net_source,
+        "net_source": level.net_source,
         "metrics": _metrics_block(artifacts),
-        "provenance": {"prediction": prediction, "assumption": assumption,
-                       "explanation": explanation, "source": source},
+        "provenance": _provenance(level, horizon_days, start.date(), window_net, pressure),
     }

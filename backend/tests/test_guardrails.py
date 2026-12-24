@@ -196,14 +196,14 @@ TEMPLATE_CONTEXT = {
         "potential_saving_bdt": 323.75, "adoption_range": "20%-50%",
     },
     "forecast": {
-        "monthly_net": 8600.0, "monthly_inflow": 42000.0, "monthly_outflow": 31000.0,
-        "monthly_fees": 640.0, "opening_balance_bdt": 8100.0, "days": [{}, {}],
+        "window_net": 8600.0, "window_inflow": 42000.0, "window_outflow": 31000.0,
+        "window_fees": 640.0, "opening_balance_bdt": 8100.0, "days": [{}, {}],
         "pressure_days": ["2026-02-28"],
         "drivers": [{"detail": "cash-outs this month push spending up by about 159"}],
     },
     "plan": {
         "goal_bdt": 30000.0, "months": 6, "required_monthly_bdt": 5000.0,
-        "feasible_monthly_bdt": 7400.0, "safety_buffer_bdt": 1200.0,
+        "feasible_monthly_bdt": 7400.0, "safety_buffer_bdt": 7200.0, "buffer_monthly_bdt": 1200.0,
         "forecasted_surplus_bdt": 8600.0, "feasible": True,
         "do_nothing": {"estimated_cost_bdt": 1942.0},
         "pressure_days": ["2026-02-28"],
@@ -240,6 +240,16 @@ def test_every_template_number_is_grounded_in_the_context(language: str) -> None
         for part in answer.parts():
             stray = guardrails.ungrounded_numbers(part, TEMPLATE_CONTEXT)
             assert stray == [], f"{intent}/{language} invented {stray}"
+
+
+@pytest.mark.parametrize(("language", "words"), [("bn", "আয়ের চেয়ে খরচ"), ("en", "more going out than coming in")])
+def test_a_losing_fortnight_is_said_in_words(language: str, words: str) -> None:
+    """A minus sign in front of taka is easy to miss, so the loss is spelled out."""
+    context = {**TEMPLATE_CONTEXT, "forecast": {**TEMPLATE_CONTEXT["forecast"], "window_net": -2400.0}}
+    answer = fallback.render("forecast", context, language)
+    assert words in answer.answer
+    assert "-" not in answer.answer.split("—")[0]
+    assert [n for part in answer.parts() for n in guardrails.ungrounded_numbers(part, context)] == []
 
 
 @pytest.mark.parametrize("language", ["bn", "en"])

@@ -57,12 +57,13 @@ def test_served_net_is_within_15_percent_of_inflow_minus_outflow() -> None:
     window_net = sum(day["predicted_net_bdt"] for day in payload["days"])
     window_in = sum(day["predicted_inflow_bdt"] for day in payload["days"])
     window_out = sum(day["predicted_outflow_bdt"] for day in payload["days"])
-    diff = window_in - window_out
+    window_fees = sum(day["predicted_fee_bdt"] for day in payload["days"])
+    diff = window_in - window_out - window_fees
     assert window_net == pytest.approx(
         diff, abs=max(0.15 * abs(diff), forecast_service.NET_GUARD_FLOOR_BDT)
     )
-    assert payload["monthly_net"] == pytest.approx(
-        payload["monthly_inflow"] - payload["monthly_outflow"], abs=1.0
+    assert payload["window_net"] == pytest.approx(
+        payload["window_inflow"] - payload["window_outflow"] - payload["window_fees"], abs=1.0
     )
 
 
