@@ -96,7 +96,7 @@ def test_spread_keeps_the_horizon_total(small_db) -> None:
     user = frame.features["user_id"].iloc[0]
     daily = frame.daily.loc[frame.daily["user_id"].eq(user)]
     start = pd.to_datetime(frame.features.loc[frame.features["user_id"].eq(user), "date"].max())
-    means = pd.DataFrame({"mean_inflow": [1000.0], "mean_outflow": [800.0]})
+    means = pd.DataFrame({"mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_fee": [10.0]})
     spread = evaluate.spread_predictions(
         pd.DataFrame({"user_id": [user], "date": [start]}), means, daily, horizon_days=14
     )
@@ -106,21 +106,21 @@ def test_spread_keeps_the_horizon_total(small_db) -> None:
     assert (spread["predicted_inflow"] >= 0).all()
 
 
-def test_additive_net_spread_never_explodes_a_single_day(small_db) -> None:
-    """GAP-04: dividing by a signed weekday sum once put 33.7× the window
-    total on one day. Additive deviations keep every day bounded."""
+def test_every_day_of_the_spread_adds_up(small_db) -> None:
+    """Net is what is left of the day's own figures, so the card cannot contradict itself."""
     frame = dataset.make_frame(small_db)
     user = frame.features["user_id"].iloc[0]
     daily = frame.daily.loc[frame.daily["user_id"].eq(user)]
     start = pd.to_datetime(frame.features.loc[frame.features["user_id"].eq(user), "date"].max())
     dates = pd.DataFrame({"user_id": [user], "date": [start]})
     means = pd.DataFrame({
-        "mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_net": [500.0],
+        "mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_fee": [10.0],
     })
     spread = evaluate.spread_predictions(dates, means, daily, horizon_days=14)
-    total = spread["predicted_net"].sum()
-    assert total == pytest.approx(500.0 * 14, rel=1e-6)
-    assert (spread["predicted_net"].abs() <= 5 * abs(total)).all()
+    left = spread["predicted_inflow"] - spread["predicted_outflow"] - spread["predicted_fee"]
+    assert np.allclose(spread["predicted_net"], left)
+    assert spread["predicted_fee"].sum() == pytest.approx(10.0 * 14)
+    assert spread["predicted_net"].sum() == pytest.approx(190.0 * 14)
 
 
 def test_spread_weights_never_read_the_scored_future(small_db) -> None:
@@ -134,7 +134,7 @@ def test_spread_weights_never_read_the_scored_future(small_db) -> None:
     origin = pd.to_datetime(daily["date"].iloc[60])
     sub = pd.DataFrame({"user_id": [user], "date": [origin]})
     means = pd.DataFrame({
-        "mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_net": [500.0],
+        "mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_fee": [10.0],
     })
     clean = _spread_one_origin(sub, means, daily, origin, 14)
     spiked = daily.copy()
@@ -170,43 +170,45 @@ def test_scored_cells_cover_complete_windows_only(small_db, tmp_path) -> None:
     assert len(joined) == windows * 14
 
 
-def test_spread_uses_the_net_model_and_keeps_its_total(small_db) -> None:
-    """The served days must sum to the net model's 14-day total, not the
-    difference of the two spread flows. When those disagree, net is the one the
-    solver reads and therefore the one that must survive."""
-    frame = dataset.make_frame(small_db)
-    user = frame.features["user_id"].iloc[0]
-    daily = frame.daily.loc[frame.daily["user_id"].eq(user)]
-    start = pd.to_datetime(
-        frame.features.loc[frame.features["user_id"].eq(user), "date"].max()
-    )
-    dates = pd.DataFrame({"user_id": [user], "date": [start]})
-    means = pd.DataFrame({
-        "mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_net": [500.0],
-    })
-    spread = evaluate.spread_predictions(dates, means, daily, horizon_days=14)
-    assert (spread["net_source"] == "model").all()
-    assert spread["predicted_net"].sum() == pytest.approx(500.0 * 14, rel=1e-6)
-    # the flow difference is 200/day, so the two genuinely disagree here
-    implied = (spread["predicted_inflow"] - spread["predicted_outflow"]).sum()
-    assert spread["predicted_net"].sum() != pytest.approx(implied, rel=1e-6)
+class _FlatBooster:
+    """A stand-in booster that always predicts the same residual, in user scales."""
+
+    def __init__(self, residual: float) -> None:
+        self.residual = residual
+
+    def predict(self, matrix: pd.DataFrame) -> np.ndarray:
+        return np.full(len(matrix), self.residual)
 
 
-def test_spread_falls_back_and_says_so_when_the_net_model_is_unusable(small_db) -> None:
-    """A non-finite net must degrade to the flow difference, visibly."""
-    frame = dataset.make_frame(small_db)
-    user = frame.features["user_id"].iloc[0]
-    daily = frame.daily.loc[frame.daily["user_id"].eq(user)]
-    start = pd.to_datetime(
-        frame.features.loc[frame.features["user_id"].eq(user), "date"].max()
+def test_predicted_net_is_the_flows_minus_the_usual_fee(small_db) -> None:
+    rows = dataset.make_frame(small_db).features.head(5)
+    level = forecast.predict_mean(
+        rows, boosters={"inflow": _FlatBooster(0.5), "outflow": _FlatBooster(0.0), "_meta": {}}
     )
-    dates = pd.DataFrame({"user_id": [user], "date": [start]})
-    means = pd.DataFrame({
-        "mean_inflow": [1000.0], "mean_outflow": [800.0], "mean_net": [float("nan")],
-    })
-    spread = evaluate.spread_predictions(dates, means, daily, horizon_days=14)
-    assert (spread["net_source"] == "difference").all()
-    assert spread["predicted_net"].notna().all()
+    fee = rows["roll_28_inflow"] - rows["roll_28_outflow"] - rows["roll_28_net"]
+    assert np.allclose(level["mean_fee"], fee)
+    assert np.allclose(level["mean_inflow"], rows["roll_28_inflow"] + 0.5 * forecast.user_scale(rows))
+    assert np.allclose(level["mean_net"], level["mean_inflow"] - level["mean_outflow"] - level["mean_fee"])
+    assert (level["source"] == "model").all()
+
+
+@pytest.mark.parametrize(
+    ("residual", "expected"), [(0.0, "model"), (30.0, "anchor_level")],
+)
+def test_the_own_average_is_served_only_when_it_was_clearly_closer(
+    small_db, tmp_path, monkeypatch, residual: float, expected: str
+) -> None:
+    """A model no worse than the plain average stays; one far off on this user's past is set aside."""
+    daily = dataset.complete_calendar(
+        dataset.daily_flows(user_features.load_transactions(small_db, [DEMO_USER]), generator.load_config())
+    )
+    boosters = {"inflow": _FlatBooster(residual), "outflow": _FlatBooster(0.0), "_meta": {}}
+    monkeypatch.setattr(forecast, "load", lambda directory: boosters)
+    level = forecast_service._serve_level(daily, dataset.add_history(daily), tmp_path)
+    assert level.code == expected
+    if expected == "anchor_level":
+        assert level.params["own_average_miss_bdt"] < level.params["model_miss_bdt"]
+        assert level.inflow == pytest.approx(daily["inflow_bdt"].tail(28).mean())
 
 
 def test_score_blocks_report_the_model_next_to_both_baselines() -> None:
@@ -279,7 +281,6 @@ def test_forecast_returns_fourteen_days_and_a_verdict(small_db, empty_artifacts:
         assert isinstance(day["is_pressure_day"], bool)
     # no artifacts -> the trailing-average rule serves the request, and says so
     assert payload["provenance"]["source"] == "rule"
-    # with no net model the net is the flow difference, and provenance says so
     assert payload["net_source"] == "difference"
     assert payload["provenance"]["assumption"]
     assert payload["metrics"] is None

@@ -6,14 +6,10 @@ feature matrix from ``backend.ml.dataset``. Each regressor predicts the
 across the horizon with each day's calendar shape (weekday/month-end), so the
 API always returns 14 per-day rows.
 
-A **third regressor predicts net directly**, and the served per-day net comes
-from it rather than from ``inflow - outflow``. That is not redundancy: inflow
-and outflow are each predicted to within ~5% of their own level, but the two
-errors are independent, so they do not cancel when subtracted and the implied
-net is several times worse than either flow. The savings solver consumes net
-and nothing else, so net is the quantity that has to be modelled and measured
-in its own right. ``evaluate.py`` scores it against the same baselines and
-``metrics.json`` reports it beside the flow metrics so the gap cannot hide.
+Net is the two flows minus the user's usual fees, so the figures on the card always
+add up. A third model used to predict it directly; once the flow models could see
+paydays it was no more accurate (validation users, 14 days: 3,300 taka of error
+against 3,239 for the difference) and the two answers could disagree on screen.
 
 Why the average, not 14 separate models: daily flows are noisy (a wage day
 next to six quiet days), while the 14-day total is what the savings solver
@@ -37,7 +33,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from .dataset import FORECAST_FEATURE_COLUMNS, HORIZON_DAYS
+from .dataset import FORECAST_FEATURE_COLUMNS, HORIZON_DAYS, MONEY_COLUMNS
 
 #: Deprecated-kept state used by the serving path to remember *why* a booster
 #: was not used so a single bad checkout does not re-raise silently on every
@@ -47,22 +43,19 @@ _booster_load_failure: dict[str, str] = {}
 ARTIFACT_DIR = Path(__file__).resolve().parent / "artifacts"
 INFLOW_MODEL = "forecast_inflow.txt"
 OUTFLOW_MODEL = "forecast_outflow.txt"
-NET_MODEL = "forecast_net.txt"
 META_FILE = "forecast_meta.json"
 
 
 class LoadedModels(TypedDict, total=False):
     """What :func:`load` returns: boosters keyed by flow, plus ``_meta``.
 
-    ``total=False`` because an artifact directory may be missing any booster —
-    an older one has no ``forecast_net.txt``, and a partially-written directory
-    should degrade rather than raise. ``_meta`` is always present when ``load``
-    returns, but it shares the mapping so there is one object to pass around.
+    ``total=False`` because an artifact directory may be missing a booster, and a
+    partially-written one should degrade rather than raise. ``_meta`` is always
+    present when ``load`` returns.
     """
 
     inflow: lgb.Booster
     outflow: lgb.Booster
-    net: lgb.Booster
     _meta: dict[str, Any]
 
 #: The prior each booster corrects. The model is trained on the *residual*
@@ -75,24 +68,25 @@ class LoadedModels(TypedDict, total=False):
 #: ৳6k/month difference decides whether his plan is feasible. Boosting on the
 #: residual keeps the user's own level as the floor and lets the model add only
 #: what it can actually explain (calendar shape, month-to-date budget state).
-#:
-#: ``net`` is anchored the same way, on ``roll_28_net``. Net is the one flow the
-#: savings solver reads, so it gets its own model and its own anchor rather than
-#: being inherited as a difference of two other models.
 ANCHOR_COLUMNS: dict[str, str] = {
     "inflow": "roll_28_inflow",
     "outflow": "roll_28_outflow",
-    "net": "roll_28_net",
 }
 
 
+#: Floor on the taka scale, so a nearly unused wallet still divides safely.
+SCALE_FLOOR_BDT = 50.0
+
+#: Absolute error, not squared: a few very large wallets otherwise steer every
+#: tree. Chosen by cross-validation on the training and validation users.
 PARAMS: dict[str, Any] = {
-    "objective": "regression",
+    "objective": "regression_l1",
     "metric": "mae",
     "verbosity": -1,
-    "num_leaves": 63,
+    "learning_rate": 0.04,
+    "num_leaves": 31,
     "min_data_in_leaf": 40,
-    "feature_fraction": 0.85,
+    "feature_fraction": 0.6,
     "bagging_fraction": 0.85,
     "bagging_freq": 1,
     "lambda_l1": 0.05,
@@ -103,7 +97,24 @@ PARAMS: dict[str, Any] = {
 }
 
 N_BOOST_ROUND = 800
-EARLY_STOPPING = 100
+EARLY_STOPPING = 60
+
+
+def user_scale(features: pd.DataFrame) -> np.ndarray:
+    """Each row's own taka scale: the user's long-run daily spending.
+
+    One pattern ("half a month's money arrives next week") then holds for a
+    student and a shopkeeper alike, instead of being learned once per size.
+    """
+    level = features["long_run_outflow"].to_numpy(dtype=float)
+    return np.maximum(np.nan_to_num(level, nan=0.0), SCALE_FLOOR_BDT)
+
+
+def model_matrix(features: pd.DataFrame) -> pd.DataFrame:
+    """The exact inputs the boosters read: taka columns in units of the user's scale."""
+    matrix = pd.DataFrame(features, columns=FORECAST_FEATURE_COLUMNS, dtype=float)
+    matrix[MONEY_COLUMNS] = matrix[MONEY_COLUMNS].to_numpy(dtype=float) / user_scale(features)[:, None]
+    return matrix
 
 
 @dataclass(frozen=True)
@@ -166,19 +177,22 @@ def train(
     options = dict(PARAMS)
     if params:
         options.update(params)
+    matrix, scale = model_matrix(merged), user_scale(merged)
 
     def _fit(flow: str, extra: Optional[Mapping[str, Any]] = None) -> tuple[lgb.Booster, float, float]:
         target = f"target_{flow}"
         anchor_column = ANCHOR_COLUMNS[flow]
         anchor = merged[anchor_column].to_numpy(dtype=float)
-        residual = merged[target].to_numpy(dtype=float) - anchor
+        residual = (merged[target].to_numpy(dtype=float) - anchor) / scale
         use = dict(options)
         if extra:
             use.update(extra)
         train_rows = merged["split"].eq("train").to_numpy()
         valid_rows = merged["split"].eq("val").to_numpy()
-        train_set = lgb.Dataset(merged.loc[train_rows, FORECAST_FEATURE_COLUMNS], label=residual[train_rows])
-        valid_set = lgb.Dataset(merged.loc[valid_rows, FORECAST_FEATURE_COLUMNS], label=residual[valid_rows], reference=train_set)
+        train_set = lgb.Dataset(matrix.loc[train_rows], label=residual[train_rows], weight=scale[train_rows])
+        valid_set = lgb.Dataset(
+            matrix.loc[valid_rows], label=residual[valid_rows], weight=scale[valid_rows], reference=train_set
+        )
         booster = lgb.train(
             use, train_set, num_boost_round=N_BOOST_ROUND,
             valid_sets=[valid_set],
@@ -186,22 +200,20 @@ def train(
         )
         # score the *level* the API will serve, not the residual
         valid_labels = merged.loc[valid_rows, target].to_numpy(dtype=float)
-        preds = anchor[valid_rows] + booster.predict(merged.loc[valid_rows, FORECAST_FEATURE_COLUMNS])
+        preds = anchor[valid_rows] + scale[valid_rows] * np.asarray(booster.predict(matrix.loc[valid_rows]))
         mae = float(np.mean(np.abs(preds - valid_labels)))
-        # Bias correction (mean residual measured on the *validation* users only),
-        # so any remaining systematic offset is removed without touching ``test``.
-        bias = float(np.mean(valid_labels - preds))
+        # Bias correction as a share of the user's scale, measured on the
+        # *validation* users only, so ``test`` stays untouched.
+        bias = float(np.sum(valid_labels - preds) / np.sum(scale[valid_rows]))
         return booster, mae, bias
 
     inflow_model, inflow_mae, inflow_bias = _fit("inflow")
     outflow_model, outflow_mae, outflow_bias = _fit("outflow")
-    net_model, net_mae, net_bias = _fit("net")
 
     directory = Path(artifact_dir)
     directory.mkdir(parents=True, exist_ok=True)
     inflow_model.save_model(str(directory / INFLOW_MODEL))
     outflow_model.save_model(str(directory / OUTFLOW_MODEL))
-    net_model.save_model(str(directory / NET_MODEL))
     meta = {
         "features": list(FORECAST_FEATURE_COLUMNS),
         "anchor_columns": dict(ANCHOR_COLUMNS),
@@ -209,20 +221,16 @@ def train(
         "params": options,
         "bias_inflow": inflow_bias,
         "bias_outflow": outflow_bias,
-        "bias_net": net_bias,
         "val_mae_inflow": inflow_mae,
         "val_mae_outflow": outflow_mae,
-        "val_mae_net": net_mae,
     }
     (directory / META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return {
         "artifact_dir": str(directory),
         "val_mae_inflow": inflow_mae,
         "val_mae_outflow": outflow_mae,
-        "val_mae_net": net_mae,
         "bias_inflow": inflow_bias,
         "bias_outflow": outflow_bias,
-        "bias_net": net_bias,
     }
 
 
@@ -275,17 +283,12 @@ def _validate_booster(booster: lgb.Booster, flow: str, path: Path) -> None:
 def load(artifact_dir: str | Path = ARTIFACT_DIR) -> LoadedModels:
     """Load the trained boosters, keyed by flow, plus their metadata under ``_meta``.
 
-    Artifacts written before the net model existed have no ``forecast_net.txt``;
-    that is tolerated so an older artifact directory still serves a forecast
-    (with net falling back to the difference of the two flow models) instead of
-    failing the request.
-
     Callers must go through the mapping (``models["inflow"]``), never unpack it:
     a 3-tuple unpack would silently yield the dict's *keys*.
     """
     directory = Path(artifact_dir)
     boosters: LoadedModels = {}
-    for flow, filename in (("inflow", INFLOW_MODEL), ("outflow", OUTFLOW_MODEL), ("net", NET_MODEL)):
+    for flow, filename in (("inflow", INFLOW_MODEL), ("outflow", OUTFLOW_MODEL)):
         path = directory / filename
         if not path.exists():
             continue
@@ -307,7 +310,7 @@ def predict_mean(
     artifact_dir: str | Path = ARTIFACT_DIR,
     boosters: Optional[LoadedModels] = None,
 ) -> pd.DataFrame:
-    """Predict the 14-day mean daily inflow/outflow/net for each feature row.
+    """Predict the 14-day mean daily inflow/outflow/fee/net for each feature row.
 
     Each booster predicts a *residual* from the user's own trailing 4-week mean,
     so the served prediction is ``anchor + residual + validation bias``. The
@@ -315,11 +318,9 @@ def predict_mean(
     predictions are clipped at zero because a negative daily flow is not a
     thing.
 
-    ``mean_net`` comes from the net booster, not from ``mean_inflow -
-    mean_outflow``. The two flows are each accurate but their errors are
-    independent, so their difference accumulates both; the solver reads net, so
-    net gets its own prediction. Without a net artifact the difference is used
-    and ``net_source`` says so, which keeps the gap visible instead of silent.
+    ``mean_fee`` is the user's own fee over the last four weeks, and ``mean_net`` is
+    what is left of the three. ``source`` is ``"anchor"`` when a booster is missing
+    and that flow is only the trailing mean.
 
     ``boosters`` lets a caller that scores the same artifacts repeatedly (the
     serve-time level backtest in ``app/services/forecast_service.py``) load the
@@ -331,35 +332,35 @@ def predict_mean(
     # optional so a partial artifact directory still type-checks; the empty
     # fallback keeps a missing metadata file from turning into a KeyError.
     meta = boosters.get("_meta") or {}
-    matrix = features[FORECAST_FEATURE_COLUMNS]
+    # Built only when a booster exists: the anchor fallback needs no outlook columns.
+    ready = any(flow in boosters for flow in ANCHOR_COLUMNS)
+    matrix = model_matrix(features) if ready else None
+    scale = user_scale(features) if ready else None
     anchors = meta.get("anchor_columns", ANCHOR_COLUMNS)
 
     def _level(flow: str) -> np.ndarray:
         booster = boosters.get(flow)
         anchor = features[anchors[flow]].to_numpy(dtype=float)
-        if booster is None:
+        if booster is None or matrix is None or scale is None:
             return anchor
-        return anchor + booster.predict(matrix) + float(meta.get(f"bias_{flow}", 0.0))
+        return anchor + scale * (np.asarray(booster.predict(matrix)) + float(meta.get(f"bias_{flow}", 0.0)))
 
     mean_inflow = _level("inflow")
     mean_outflow = _level("outflow")
-    net_source = "model"
-    if "net" in boosters:
-        mean_net = _level("net")
-        # a trained booster can still emit NaN (an all-NaN training label
-        # produces a one-tree model that predicts 0 with a NaN bias). Falling
-        # back keeps the request correct, and the reported source makes the
-        # downgrade visible instead of silently serving a broken number.
-        if not np.isfinite(mean_net).all():
-            mean_net = mean_inflow - mean_outflow
-            net_source = "difference"
-    else:
-        mean_net = mean_inflow - mean_outflow
-        net_source = "difference"
+    # Money on a fixed cycle is counted, not estimated: it is due in the window or it is not.
+    if matrix is not None:
+        due = features["cycle_inflow"].to_numpy(dtype=float)
+        mean_inflow = np.where(np.isfinite(due), due, mean_inflow)
+    inflow = np.clip(mean_inflow, 0.0, None)
+    outflow = np.clip(mean_outflow, 0.0, None)
+    # The trailing means obey net = in - out - fee, so the usual fee is what is left.
+    fee = (features["roll_28_inflow"] - features["roll_28_outflow"] - features["roll_28_net"]).to_numpy(dtype=float)
+    fee = np.clip(fee, 0.0, None)
     return pd.DataFrame({
-        "mean_inflow": np.clip(mean_inflow, 0.0, None),
-        "mean_outflow": np.clip(mean_outflow, 0.0, None),
+        "mean_inflow": inflow,
+        "mean_outflow": outflow,
+        "mean_fee": fee,
         # net is deliberately NOT clipped: a day can legitimately lose money
-        "mean_net": mean_net,
-        "net_source": net_source,
+        "mean_net": inflow - outflow - fee,
+        "source": "model" if all(flow in boosters for flow in ANCHOR_COLUMNS) else "anchor",
     })

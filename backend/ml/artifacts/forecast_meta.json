@@ -35,21 +35,41 @@
     "roll_7_cash_out_bdt",
     "roll_28_cash_out_bdt",
     "days_since_cash_out",
-    "balance_end_bdt"
+    "balance_end_bdt",
+    "same_dates_last_month_inflow",
+    "same_dates_last_month_outflow",
+    "same_dates_last_month_net",
+    "same_dates_avg_inflow",
+    "same_dates_avg_outflow",
+    "same_dates_avg_net",
+    "four_weeks_ago_inflow",
+    "four_weeks_ago_outflow",
+    "four_weeks_ago_net",
+    "long_run_inflow",
+    "long_run_outflow",
+    "long_run_net",
+    "today_inflow",
+    "today_outflow",
+    "today_net",
+    "cycle_inflow",
+    "days_since_income",
+    "income_days_28",
+    "month_end_days_next_14",
+    "month_start_next_14"
   ],
   "anchor_columns": {
     "inflow": "roll_28_inflow",
-    "outflow": "roll_28_outflow",
-    "net": "roll_28_net"
+    "outflow": "roll_28_outflow"
   },
   "horizon_days": 14,
   "params": {
-    "objective": "regression",
+    "objective": "regression_l1",
     "metric": "mae",
     "verbosity": -1,
-    "num_leaves": 63,
+    "learning_rate": 0.04,
+    "num_leaves": 31,
     "min_data_in_leaf": 40,
-    "feature_fraction": 0.85,
+    "feature_fraction": 0.6,
     "bagging_fraction": 0.85,
     "bagging_freq": 1,
     "lambda_l1": 0.05,
@@ -58,10 +78,8 @@
     "deterministic": true,
     "num_threads": 1
   },
-  "bias_inflow": 14.73607740539162,
-  "bias_outflow": 1.6729001846851559,
-  "bias_net": 8.218452066660001,
-  "val_mae_inflow": 170.7867323619083,
-  "val_mae_outflow": 194.8177792006884,
-  "val_mae_net": 246.39765073061744
+  "bias_inflow": 0.03052651982633215,
+  "bias_outflow": 0.031419769170414114,
+  "val_mae_inflow": 135.55848086413283,
+  "val_mae_outflow": 177.05253163918474
 }

@@ -12,6 +12,8 @@ import pandas as pd
 from backend.data import features as user_features
 from backend.data import generator
 
+from . import habits
+
 #: How far back the history features may look.
 LOOKBACK_DAYS = 28
 
@@ -58,7 +60,29 @@ FLOW_COLUMNS = [
     "balance_end_bdt",
 ]
 
-FORECAST_FEATURE_COLUMNS = CALENDAR_COLUMNS + FLOW_COLUMNS
+#: What the coming two weeks looked like one month, a few months and four weeks
+#: ago, beside the long-run level. Without these the model cannot tell that a
+#: salary is due on the 1st. The early ones are empty in a user's first month,
+#: which LightGBM handles as "unknown".
+OUTLOOK_FLOWS = ("inflow", "outflow", "net")
+OUTLOOK_COLUMNS = [
+    *(f"{prefix}_{flow}" for prefix in (
+        "same_dates_last_month", "same_dates_avg", "four_weeks_ago", "long_run", "today",
+    ) for flow in OUTLOOK_FLOWS),
+    "cycle_inflow",
+    "days_since_income",
+    "income_days_28",
+    "month_end_days_next_14",
+    "month_start_next_14",
+]
+
+FORECAST_FEATURE_COLUMNS = CALENDAR_COLUMNS + FLOW_COLUMNS + OUTLOOK_COLUMNS
+
+#: Features measured in taka; the forecast divides them by the user's own level.
+MONEY_COLUMNS = [
+    name for name in FORECAST_FEATURE_COLUMNS
+    if name.endswith(("_inflow", "_outflow", "_net", "_bdt"))
+]
 
 
 @dataclass(frozen=True)
@@ -155,6 +179,59 @@ def _rolling_mean(grouped, column: str, window: int) -> pd.Series:
     )
 
 
+def same_dates_in_past_months(
+    values: np.ndarray, dates: pd.DatetimeIndex, days: pd.DatetimeIndex, months_back: int
+) -> np.ndarray:
+    """``values`` (users x dates) read on ``days`` moved back by whole months; NaN before the history."""
+    position = dates.get_indexer(days - pd.DateOffset(months=months_back))
+    return np.where(position >= 0, values[:, np.maximum(position, 0)], np.nan)
+
+
+def _add_outlook(frame: pd.DataFrame) -> pd.DataFrame:
+    """Attach :data:`OUTLOOK_COLUMNS` to a completed calendar, using days up to each row's date only."""
+    dates = pd.DatetimeIndex(frame["date"].unique())
+    users = len(frame) // len(dates)
+    grouped = frame.groupby("user_id", sort=False)
+    columns: dict[str, Any] = {}
+    for flow in OUTLOOK_FLOWS:
+        name = f"{flow}_bdt"
+        values = frame[name].to_numpy(dtype=float).reshape(users, len(dates))
+        months = []
+        for back in (1, 2, 3):
+            # The latest date read is 14 days ahead minus a month, so always in the past.
+            window = sum(
+                same_dates_in_past_months(values, dates, dates + pd.Timedelta(days=step), back)
+                for step in range(1, HORIZON_DAYS + 1)
+            )
+            months.append(np.asarray(window).reshape(-1) / HORIZON_DAYS)
+        stacked = np.stack(months)
+        known = np.isfinite(stacked).sum(axis=0)
+        columns[f"same_dates_last_month_{flow}"] = months[0]
+        columns[f"same_dates_avg_{flow}"] = np.where(
+            known > 0, np.nansum(stacked, axis=0) / np.maximum(known, 1), np.nan
+        )
+        columns[f"four_weeks_ago_{flow}"] = grouped[name].transform(
+            lambda series: series.shift(HORIZON_DAYS).rolling(HORIZON_DAYS).mean()
+        )
+        columns[f"long_run_{flow}"] = grouped[name].transform(
+            lambda series: series.expanding(LOOKBACK_DAYS).mean()
+        )
+        columns[f"today_{flow}"] = frame[name]
+    income = frame["inflow_bdt"].to_numpy(dtype=float).reshape(users, len(dates))
+    columns["cycle_inflow"] = np.concatenate([habits.cycle_income(row, HORIZON_DAYS) for row in income])
+
+    paid = frame["inflow_bdt"].gt(0)
+    last_paid = frame["date"].where(paid).groupby(frame["user_id"], sort=False).ffill()
+    columns["days_since_income"] = (frame["date"] - last_paid).dt.days
+    columns["income_days_28"] = paid.groupby(frame["user_id"], sort=False).transform(
+        lambda series: series.rolling(LOOKBACK_DAYS).sum()
+    )
+    ahead = [(frame["date"] + pd.Timedelta(days=step)).dt.day for step in range(1, HORIZON_DAYS + 1)]
+    columns["month_end_days_next_14"] = sum(day.ge(28).astype(int) for day in ahead)
+    columns["month_start_next_14"] = sum(day.eq(1).astype(int) for day in ahead)
+    return frame.assign(**columns)
+
+
 def add_history(daily: pd.DataFrame) -> pd.DataFrame:
     """Attach the 28-day lookback features; drop days without full history."""
     frame = complete_calendar(daily).copy()
@@ -207,6 +284,7 @@ def add_history(daily: pd.DataFrame) -> pd.DataFrame:
     frame["days_since_cash_out"] = (
         days_since.dt.days.fillna(LOOKBACK_DAYS).clip(0, LOOKBACK_DAYS).astype(int)
     )
+    frame = _add_outlook(frame)
     history_columns = [col for col in FLOW_COLUMNS if col != "balance_end_bdt"]
     return frame.dropna(subset=history_columns).reset_index(drop=True)
 

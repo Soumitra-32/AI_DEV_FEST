@@ -14,8 +14,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from . import baselines, forecast
-from .dataset import HORIZON_DAYS
+from . import baselines, forecast, habits, paydays
+from .dataset import HORIZON_DAYS, complete_calendar
 
 ARTIFACT_DIR = forecast.ARTIFACT_DIR
 METRICS_FILE = "metrics.json"
@@ -30,33 +30,8 @@ def _calendar_weights(daily: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _net_weights(daily: pd.DataFrame) -> pd.DataFrame:
-    """Each user's mean *net* per weekday, spread so the day can be negative.
-
-    Uses the fee-inclusive ``net_bdt`` when the frame carries it (the same
-    definition as the anchor ``roll_28_net`` and the training target), and
-    carries the user's overall daily-net spread for the additive shape cap.
-    """
-    frame = daily.copy()
-    frame["date"] = pd.to_datetime(frame["date"])
-    frame["weekday"] = frame["date"].dt.weekday
-    if "net_bdt" in frame.columns:
-        frame["net_bdt"] = frame["net_bdt"]
-    else:  # pragma: no cover - all pipeline frames carry net_bdt
-        frame["net_bdt"] = frame["inflow_bdt"] - frame["outflow_bdt"]
-    grouped = frame.groupby(["user_id", "weekday"], as_index=False).agg(
-        mean_net=("net_bdt", "mean")
-    )
-    spread = frame.groupby("user_id", as_index=False).agg(std_net=("net_bdt", "std"))
-    return grouped.merge(spread, on="user_id", how="left")
-
-
-#: Shrinkage applied to weekday deviations (0.5 keeps half the calendar
-#: shape; the rest is the flat mean, which is always safe).
+#: A month-end lift is halved towards 1.0, because a few months is a small sample.
 SHAPE_SHRINK = 0.5
-#: Weekday deviations are capped at ±2 user sigmas before recentering, so one
-#: thin weekday cell can never dominate the window.
-SHAPE_SIGMA_CAP = 2.0
 
 
 def _spread_one_origin(sub_features, sub_means, daily, origin, horizon_days):
@@ -125,78 +100,22 @@ def month_end_lift(daily: pd.DataFrame) -> dict[str, float]:
 
 
 def _spread_tables(daily: pd.DataFrame):
-    """Shape lookups for one history frame: flows by weekday, net, month-end lift."""
+    """Shape lookups for one history frame: flows by weekday, who spends by weekday, month-end lift, paydays."""
     weights = _calendar_weights(daily)
-    net_shape = _net_weights(daily)
     by_user = {user: group for user, group in weights.groupby("user_id")}
-    net_by_user = {user: group for user, group in net_shape.groupby("user_id")}
-    return by_user, net_by_user, month_end_lift(daily)
-
-
-def _additive_net_days(
-    mean_net: float,
-    weekdays: list[int],
-    net_table,
-    horizon_days: int,
-    adjustments: Sequence[float] | None = None,
-) -> list[float]:
-    """Spread one window total additively over weekday deviations.
-
-    GAP-04: the old code divided by the *signed* sum of weekday means, so a
-    near-zero or negative weekday sum exploded single days (measured p95
-    26× the window total). Deviations are shrunk, capped at ±2σ of the
-    user's daily net, and recentered — the days sum to exactly
-    ``mean_net × horizon_days`` with no division by a signed sum.
-
-    ``adjustments`` are known extra taka per day on top of the weekday shape (the
-    month-end lift, already shrunk); they move money between days, never the total.
-    """
-    shape = []
-    for weekday in weekdays:
-        hit = net_table.loc[net_table["weekday"].eq(weekday)] if net_table is not None else None
-        if hit is not None and not hit.empty:
-            shape.append(float(hit.iloc[0]["mean_net"]))
-        else:
-            shape.append(None)
-    known = [value for value in shape if value is not None]
-    if known:
-        center = float(sum(known) / len(known))
-        shape = [value if value is not None else center for value in shape]
-    else:
-        return [mean_net] * horizon_days
-    center = float(sum(shape) / len(shape))
-    sigma = None
-    if net_table is not None and len(net_table) and "std_net" in net_table.columns:
-        try:
-            sigma = float(net_table["std_net"].iloc[0])
-        except (ValueError, TypeError):
-            sigma = None
-    if sigma is None or not np.isfinite(sigma) or sigma <= 0:
-        return [mean_net] * horizon_days
-    dev = [SHAPE_SHRINK * (value - center) for value in shape]
-    cap = SHAPE_SIGMA_CAP * sigma
-    dev = [min(max(value, -cap), cap) for value in dev]
-    if adjustments is not None:
-        dev = [value + extra for value, extra in zip(dev, adjustments)]
-    recenter = sum(dev) / len(dev)
-    return [mean_net + value - recenter for value in dev]
+    return by_user, habits.weekly_spenders(daily), month_end_lift(daily), paydays.find_dated_income(daily)
 
 
 def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tables=None):
     """Spread each 14-day mean across the horizon by the user's calendar shape.
 
-    The shape is the user's weekday pattern, plus heavier spending from the 28th
-    on for users whose own past months repeat it (:func:`month_end_lift`).
+    Spending is even over the days unless the user's own past shows a weekly habit
+    (:func:`.habits.weekly_spenders`), and heavier from the 28th on for users whose
+    past months repeat that (:func:`month_end_lift`). Income follows their weekdays,
+    or their repeating dates when they have some (:mod:`.paydays`).
 
-    Inflow and outflow are spread independently and clipped at zero. Net is
-    spread additively from its own model and weekday deviations (shrunk,
-    capped, recentered), so the served per-day nets sum to exactly the net
-    model's total with no division by a signed weekday sum. ``net_source``
-    records which produced it.
-
-    Without a net model the net falls back to the difference of the spread
-    flows; the shape is still the calendar one, but the level is the weaker
-    number and the reported ``net_source`` says exactly that.
+    Each flow keeps its 14-day total. Fees ride on money going out, so they follow
+    the outflow shape, and a day's net is what is left of the three.
 
     ``tables`` (from :func:`_spread_tables`) overrides the weights built from
     ``daily``: evaluation passes per-origin tables built strictly before each
@@ -204,34 +123,17 @@ def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tabl
     nothing and correctly uses the whole history.
     """
     if tables is None:
-        by_user, net_by_user, lifts = _spread_tables(daily)
+        by_user, weekly, lifts, dated = _spread_tables(daily)
     else:
-        by_user, net_by_user, lifts = tables
-    # The caller's own label wins when it is present: the service can supply a
-    # net built from the trailing-average rule, and that is a "difference" even
-    # though the column exists. Deriving it from column presence alone would
-    # report "model" for a number no model produced.
-    declared = None
-    if "net_source" in mean_flows and len(mean_flows["net_source"]):
-        declared = str(mean_flows["net_source"].iloc[0])
-    if declared in ("model", "difference"):
-        has_net_model = declared == "model" and bool(
-            np.isfinite(mean_flows["mean_net"].to_numpy(dtype=float)).all()
-        )
-    else:
-        has_net_model = "mean_net" in mean_flows and bool(
-            np.isfinite(mean_flows["mean_net"].to_numpy(dtype=float)).all()
-        )
+        by_user, weekly, lifts, dated = tables
     records: list[dict[str, Any]] = []
     for index, row in dates.reset_index(drop=True).iterrows():
         user_id = row["user_id"]
         start = pd.to_datetime(row["date"])
         table = by_user.get(user_id)
-        net_table = net_by_user.get(user_id)
         inflow_w: list[float] = []
         outflow_w: list[float] = []
         lift = lifts.get(str(user_id), 1.0)
-        month_end_extra: list[float] = []
         for horizon in range(1, horizon_days + 1):
             day = start + pd.Timedelta(days=horizon)
             weekday = day.weekday()
@@ -241,39 +143,27 @@ def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tabl
                 if not hit.empty:
                     match = hit.iloc[0]
             inflow_w.append(float(match["mean_inflow"]) if match is not None else 1.0)
-            weight = float(match["mean_outflow"]) if match is not None else 1.0
+            weight = float(match["mean_outflow"]) if match is not None and str(user_id) in weekly else 1.0
             extra = weight * (lift - 1.0) if day.day >= PRESSURE_WINDOW_START_DAY else 0.0
             outflow_w.append(weight + extra)
-            month_end_extra.append(-extra if match is not None else 0.0)
+        dated_w = dated.weights(str(user_id), start, horizon_days)
+        if dated_w is not None:
+            inflow_w = dated_w
         inflow_total = sum(inflow_w) or 1.0
         outflow_total = sum(outflow_w) or 1.0
         mean_in = float(mean_flows["mean_inflow"].iloc[index])
         mean_out = float(mean_flows["mean_outflow"].iloc[index])
-        mean_net = (
-            float(mean_flows["mean_net"].iloc[index])
-            if has_net_model
-            else mean_in - mean_out
-        )
-        weekdays = [(start + pd.Timedelta(days=horizon)).weekday() for horizon in range(1, horizon_days + 1)]
-        net_days = (
-            _additive_net_days(mean_net, weekdays, net_table, horizon_days, month_end_extra)
-            if has_net_model
-            else None
-        )
+        mean_fee = float(mean_flows["mean_fee"].iloc[index])
+        inflow_days = [max(mean_in * horizon_days * weight / inflow_total, 0.0) for weight in inflow_w]
+        outflow_days = [max(mean_out * horizon_days * weight / outflow_total, 0.0) for weight in outflow_w]
         for horizon in range(1, horizon_days + 1):
-            if net_days is not None:
-                predicted_net = net_days[horizon - 1]
-            else:
-                predicted_net = (
-                    mean_in * horizon_days * inflow_w[horizon - 1] / inflow_total
-                    - mean_out * horizon_days * outflow_w[horizon - 1] / outflow_total
-                )
+            fee = mean_fee * horizon_days * outflow_w[horizon - 1] / outflow_total
             records.append({
                 "user_id": user_id, "date": start, "horizon": horizon,
-                "predicted_inflow": max(mean_in * horizon_days * inflow_w[horizon - 1] / inflow_total, 0.0),
-                "predicted_outflow": max(mean_out * horizon_days * outflow_w[horizon - 1] / outflow_total, 0.0),
-                "predicted_net": predicted_net,
-                "net_source": "model" if has_net_model else "difference",
+                "predicted_inflow": inflow_days[horizon - 1],
+                "predicted_outflow": outflow_days[horizon - 1],
+                "predicted_fee": fee,
+                "predicted_net": inflow_days[horizon - 1] - outflow_days[horizon - 1] - fee,
             })
     return pd.DataFrame(records)
 
@@ -354,6 +244,33 @@ def cumulative_scores(joined: pd.DataFrame) -> dict[str, Any]:
     return scores
 
 
+def window_totals(
+    featured: pd.DataFrame,
+    splits: pd.DataFrame,
+    artifact_dir: str | Path = ARTIFACT_DIR,
+    horizon_days: int = HORIZON_DAYS,
+) -> pd.DataFrame:
+    """Predicted and actual totals of every complete held-out window.
+
+    The same windows and totals as :func:`scored_cells` without the spread over
+    days, which keeps each total and takes nearly all the time.
+    """
+    test_users = splits.loc[splits["split"].eq("test"), "user_id"]
+    rows = featured.loc[featured["user_id"].isin(test_users)]
+    if rows.empty:
+        raise ValueError("no test users to evaluate")
+    rows = rows.sort_values(["user_id", "date"], kind="stable").reset_index(drop=True)
+    totals = rows[["user_id", "date"]].copy()
+    for flow in ("inflow", "outflow"):
+        totals[f"actual_{flow}"] = rows.groupby("user_id", sort=False)[f"{flow}_bdt"].transform(
+            lambda paid: paid.rolling(horizon_days).sum().shift(-horizon_days)
+        )
+    level = forecast.predict_mean(rows, artifact_dir)
+    for flow in ("inflow", "outflow"):
+        totals[f"predicted_{flow}"] = level[f"mean_{flow}"].to_numpy(dtype=float) * horizon_days
+    return totals.dropna(subset=["actual_inflow"]).reset_index(drop=True)
+
+
 def scored_cells(
     featured: pd.DataFrame,
     daily: pd.DataFrame,
@@ -381,6 +298,10 @@ def scored_cells(
     test_features = frame.loc[frame["split"].eq("test")].reset_index(drop=True)
     if test_features.empty:
         raise ValueError("no test users to evaluate")
+    # A day with no transactions is a real zero. Left out, every window holding
+    # one was dropped as incomplete: a third of all windows, and most of the
+    # students', so the published error described busy wallets only.
+    daily = complete_calendar(daily.loc[daily["user_id"].isin(set(test_features["user_id"]))])
     mean_flows = forecast.predict_mean(test_features, artifact_dir)
     # GAP-04 no-lookahead: weekday weights for each window come strictly from
     # history before that window's origin date (expanding window). Sharing one
@@ -396,27 +317,11 @@ def scored_cells(
         ))
     model_days = pd.concat(model_parts, ignore_index=True)
 
-    lookup = daily.set_index(["user_id", pd.to_datetime(daily["date"])])[
-        ["inflow_bdt", "outflow_bdt", "fee_bdt"]
-    ]
-    actual_in, actual_out, actual_fee = [], [], []
-    for _, row in model_days.iterrows():
-        day = pd.to_datetime(row["date"]) + pd.Timedelta(days=int(row["horizon"]))
-        try:
-            match = lookup.loc[(row["user_id"], day)]
-        except KeyError:
-            actual_in.append(np.nan)
-            actual_out.append(np.nan)
-            actual_fee.append(np.nan)
-            continue
-        if isinstance(match, pd.DataFrame):
-            match = match.iloc[0]
-        actual_in.append(float(match["inflow_bdt"]))
-        actual_out.append(float(match["outflow_bdt"]))
-        actual_fee.append(float(match["fee_bdt"]))
-    model_days["actual_inflow"] = actual_in
-    model_days["actual_outflow"] = actual_out
-    model_days["actual_fee"] = actual_fee
+    actual = daily[["user_id", "date", "inflow_bdt", "outflow_bdt", "fee_bdt"]].rename(columns={
+        "date": "_day", "inflow_bdt": "actual_inflow", "outflow_bdt": "actual_outflow", "fee_bdt": "actual_fee",
+    })
+    model_days["_day"] = model_days["date"] + pd.to_timedelta(model_days["horizon"], unit="D")
+    model_days = model_days.merge(actual, on=["user_id", "_day"], how="left").drop(columns="_day")
     # One net definition (GAP-04): realised net includes fees, exactly like
     # the anchor, the training target and the served net.
     model_days["actual_net"] = (
@@ -469,7 +374,6 @@ def evaluate(
     cumulative = cumulative_scores(joined)
     windows = int(joined[["user_id", "date"]].drop_duplicates().shape[0])
     improvement = {flow: cumulative[flow]["improvement_over_best_pct"] for flow in SCORED_FLOWS}
-    net_source = str(joined["net_source"].iloc[0]) if "net_source" in joined else "difference"
     impact = impact_metrics(
         daily,
         splits,
@@ -485,10 +389,7 @@ def evaluate(
         # headline = 14-day totals (what the plan consumes); day level is kept too
         "inflow": cumulative["inflow"],
         "outflow": cumulative["outflow"],
-        # net is reported first-class: it is the number the savings solver reads,
-        # so its accuracy can no longer hide behind the two flow metrics
         "net": cumulative["net"],
-        "net_source": net_source,
         "day_level": day_level,
         "cumulative": cumulative,
         "improvement_vs_best_pct": improvement,

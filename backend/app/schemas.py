@@ -151,8 +151,8 @@ class Driver(BaseModel):
 class ForecastMetrics(BaseModel):
     """Held-out accuracy of the served forecast, model beside its best rule.
 
-    The ``net_*`` fields describe the net booster — the flow the savings solver
-    actually consumes — so they survive validation instead of being dropped.
+    The ``net_*`` fields score what is left after spending and fees, the figure
+    the savings solver consumes.
     """
 
     model_name: str
@@ -164,7 +164,6 @@ class ForecastMetrics(BaseModel):
     net_mae_bdt: Optional[float] = None
     net_baseline_name: Optional[str] = None
     net_improvement_pct: Optional[float] = None
-    net_source: Optional[Literal["model", "difference", "anchor"]] = None
 
 
 class SafeToSpend(BaseModel):
@@ -201,10 +200,10 @@ class ForecastResponse(BaseModel):
     net_source: Literal["model", "difference", "anchor"] = Field(
         default="model",
         description=(
-            "Whether predicted net came from the dedicated net model, from "
-            "inflow minus outflow, or from the trailing-28-day anchor level "
-            "('anchor': the model disagreed with the user's own flows beyond "
-            "tolerance, so its level was set aside — see the assumption)."
+            "Where the level of money in and out came from: the trained model, the "
+            "user's own 28-day average ('anchor', when that was clearly closer on "
+            "their own past) or the trailing-average rule ('difference'). Net is "
+            "always inflow minus outflow minus fees."
         ),
     )
     days: List[DayForecast] = Field(default_factory=list)

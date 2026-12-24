@@ -81,6 +81,25 @@ FEATURE_LABELS: Mapping[str, tuple[str, str]] = {
     "roll_28_cash_out_bdt": ("গত ২৮ দিনে ক্যাশ-আউট", "cash-outs over 28 days"),
     "days_since_cash_out": ("শেষ ক্যাশ-আউটের পর দিন", "days since the last cash-out"),
     "balance_end_bdt": ("ওয়ালেটের বর্তমান ব্যালেন্স", "current wallet balance"),
+    "same_dates_last_month_inflow": ("গত মাসের একই তারিখের আয়", "income on the same dates last month"),
+    "same_dates_last_month_outflow": ("গত মাসের একই তারিখের খরচ", "spending on the same dates last month"),
+    "same_dates_last_month_net": ("গত মাসের একই তারিখের পার্থক্য", "net on the same dates last month"),
+    "same_dates_avg_inflow": ("আগের মাসগুলোর একই তারিখের আয়", "income on the same dates in past months"),
+    "same_dates_avg_outflow": ("আগের মাসগুলোর একই তারিখের খরচ", "spending on the same dates in past months"),
+    "same_dates_avg_net": ("আগের মাসগুলোর একই তারিখের পার্থক্য", "net on the same dates in past months"),
+    "four_weeks_ago_inflow": ("চার সপ্তাহ আগের আয়", "income four weeks ago"),
+    "four_weeks_ago_outflow": ("চার সপ্তাহ আগের খরচ", "spending four weeks ago"),
+    "four_weeks_ago_net": ("চার সপ্তাহ আগের পার্থক্য", "net four weeks ago"),
+    "long_run_inflow": ("অনেক দিনের গড় আয়", "income on a long-run average day"),
+    "long_run_outflow": ("অনেক দিনের গড় খরচ", "spending on a long-run average day"),
+    "long_run_net": ("অনেক দিনের গড় পার্থক্য", "net on a long-run average day"),
+    "today_inflow": ("শেষ দিনের আয়", "income on the latest day"),
+    "today_outflow": ("শেষ দিনের খরচ", "spending on the latest day"),
+    "today_net": ("শেষ দিনের পার্থক্য", "net on the latest day"),
+    "days_since_income": ("শেষ আয়ের পর কত দিন", "days since the last income"),
+    "income_days_28": ("শেষ ২৮ দিনে আয়ের দিন", "days with income in the last 28"),
+    "month_end_days_next_14": ("সামনের দুই সপ্তাহে মাস শেষের দিন", "month-end days in the next two weeks"),
+    "month_start_next_14": ("সামনের দুই সপ্তাহে নতুন মাস শুরু", "a new month starting in the next two weeks"),
 }
 
 
@@ -208,9 +227,10 @@ def shap_contributions(
     flow: str = "outflow",
     artifact_dir: str | None = None,
 ) -> dict[str, float]:
-    """SHAP values for a single feature row, keyed by feature name.
+    """SHAP values in taka a day for a single feature row, keyed by feature name.
 
-    The row is sliced to the feature order the model was trained on. Returns
+    The boosters work in units of the user's own scale, so each value is turned
+    back into taka here. Returns
     ``{}`` when shap is unavailable or the artifact cannot be loaded — the caller
     then has no SHAP reasons, not an exception to handle.
     """
@@ -219,12 +239,10 @@ def shap_contributions(
     features = list(_model_features(directory))
     if explainer is None or row.empty or not features:
         return {}
-    usable = [name for name in features if name in row.columns]
-    if not usable:
-        return {}
-    matrix = row[usable].to_numpy(dtype=float)
     try:
-        values = np.asarray(explainer.shap_values(matrix)).reshape(len(usable), -1)[:, 0]
+        matrix = forecast_model.model_matrix(row)[features].to_numpy(dtype=float)
+        scale = float(forecast_model.user_scale(row)[0])
+        values = np.asarray(explainer.shap_values(matrix)).reshape(len(features), -1)[:, 0] * scale
     except Exception:  # pragma: no cover - shap version differences
         return {}
     # NaN/inf guard: a TreeExplainer can emit non-finite values for degenerate
@@ -233,7 +251,7 @@ def shap_contributions(
     # Drop non-finite contributions rather than serve them.
     return {
         name: float(values[index])
-        for index, name in enumerate(usable)
+        for index, name in enumerate(features)
         if np.isfinite(values[index])
     }
 
@@ -247,14 +265,16 @@ def _driver_text(
 ) -> str:
     """One readable sentence: label, value, direction, taka impact."""
     label = feature_label(feature, language)
+    # A first-month user has no "same dates last month" yet, so there is no value to quote.
+    shown = f"{label} ({value:,.0f})" if np.isfinite(value) else label
     money = format_taka(impact)
     if language == "bn":
         movement = "বাড়ায়" if impact > 0 else "কমায়"
         target = "আয়" if flow == "inflow" else "খরচ"
-        return f"{label} ({value:,.0f}) আগামী {target} {movement} প্রায় {money}"
+        return f"{shown} আগামী {target} {movement} প্রায় {money}"
     movement = "pushes up" if impact > 0 else "pulls down"
     target = "income" if flow == "inflow" else "spending"
-    return f"{label} ({value:,.0f}) {movement} next {target} by about {money}"
+    return f"{shown} {movement} next {target} by about {money}"
 
 
 def top_drivers(
