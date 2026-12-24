@@ -1,262 +1,223 @@
-# Shonchoy Copilot (সঞ্চয় Copilot)
+<div align="center">
 
-**AI DEV FEST 2026 · DIU CPC × upay · Track 03: Customer Innovation & Financial Independence**
+<img src="docs/assets/logo.svg" alt="Shonchoy Copilot logo: a clay savings pot with a coin going in" width="112" height="112">
 
-> Bangla-first AI financial coach that turns confusing transaction histories into plain-language guidance, a realistic surplus-matched savings plan, and a 14-day cash-flow forecast — designed with a traditional Bengali printed ledger aesthetic (*খতিয়ান ও হিসাবের খাতা*).
+# Shonchoy Copilot · সঞ্চয় Copilot
 
-### 🔗 Live Deployment
+**A Bangla-first money coach. It reads a mobile wallet's history and answers three questions:<br>where did my money go, will it last, and how much can I really save?**
 
-**🌐 https://shonchoy-copilot.vercel.app/forecast**
+[![CI](https://github.com/Soumitra-32/AI_DEV_FEST/actions/workflows/ci.yml/badge.svg)](https://github.com/Soumitra-32/AI_DEV_FEST/actions/workflows/ci.yml)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-24593f)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.142-24593f)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-24593f)
+[![MIT License](https://img.shields.io/badge/License-MIT-24593f)](./LICENSE)
 
-| Service | URL |
+[**Open the live app**](https://shonchoy-copilot.vercel.app/forecast) · [Project report](./REPORT.md) · [User research](./docs/USER_RESEARCH.md) · [Responsible AI](./docs/RESPONSIBLE_AI.md)
+
+AI DEV FEST 2026 · DIU CPC × upay · Track 03: Customer Innovation & Financial Independence
+
+</div>
+
+![The home screen: the amount that is safe to spend, the expected balance for 14 days, and what the money is needed for](docs/assets/screen-home.png)
+
+> The live app needs no login. It runs on a free server that sleeps when idle, so if a
+> screen says it could not load, wait a moment and press **Try again**.
+
+## Contents
+
+[Why it exists](#why-it-exists) · [What it does](#what-it-does) · [Results](#results) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Configuration](#configuration) · [Testing](#testing) · [Deployment](#deployment) · [Documentation](#documentation) · [Privacy and limits](#privacy-and-limits)
+
+## Why it exists
+
+Three problems came up again and again in 10 short interviews with low-income earners,
+gig and garment workers, shop owners, remittance receivers and a student:
+
+| Problem | What the app does about it |
 |---|---|
-| **Frontend (Vercel)** | **https://shonchoy-copilot.vercel.app/forecast** |
-| Frontend home | `https://shonchoy-copilot.vercel.app` |
-| Backend API (Render) | `https://shonchoy-copilot-api.onrender.com` |
-| Health · Swagger | `/health` · `/docs` on the API host |
+| **Fees add up unseen.** Cashing out costs about ৳18.50 per ৳1,000 (2020 rate). | Shows the fees paid in taka and what app transfers could have saved |
+| **Income is uneven.** Nobody could say what they would have on day 20. | Forecasts the balance for 14 days and marks the tight days |
+| **Transaction lists are hard to read.** | Explains them in plain Bangla or English, by text or voice |
 
-## 📊 User Research & Problem Validation
+Sources, method and limits are in [`docs/USER_RESEARCH.md`](./docs/USER_RESEARCH.md).
 
-**Problem relevance — customer evidence.** This section documents the human-centred
-validation that earned **+3 on Problem Relevance** (judging rubric §2). The full
-methodology, 10 participant quotes, the one-page persona & journey map, design
-assumption changes, and all cited Bangladesh statistics live in
-[`docs/USER_RESEARCH.md`](./docs/USER_RESEARCH.md).
+## What it does
 
-### Quick summary
+| Screen | What you get |
+|---|---|
+| **Home** | What is safe to spend, the last 30 days, and a box to ask in your own words, typed or spoken |
+| **Forecast** | The balance for each of the next 14 days with a tested range, tight days, and what moved the estimate |
+| **Savings** | Whether a goal fits your real surplus, what to reduce, delay or switch, and the cost of doing nothing |
+| **Spending** | Spending by category, cash-out fees, and payments that are unusual *for you* |
+| **Tips** | Suggestions drawn from your own transactions |
+| **Money health** | Five everyday habits scored by published rules, weakest first |
+| **Consistency** | How regular your months look: Building, Steady or Strong. Never a credit score |
+| **How we test** | Every model result, including the targets we missed |
 
-- **10 short interviews** with low-income earners, gig workers, garment workers,
-  small shop owners, remittance receivers, and a student (25–35 min each, pseudonyms).
-- **Three recurring pain clusters** (feature-mapped to the product):
-  1. **Fee burden** — "invisible tax" on small cash-out balances (₳18.50/tk1,000)
-  2. **Cash-flow volatility** — irregular income (monga pre-harvest season, plus
-     weekly/daily shocks); no way to see a 14-day pressure day
-  3. **Financial literacy** — raw transaction lists and fee tables are unreadable;
-     ~2 in 10 adults can name more than one financial concept (World Bank Global
-     Findex); 60% of the unbanked say they need help to use accounts
-- **What changed because of them** (feedback loop):
-  - Fee Switcher → exact taka-per-month cost of agent vs app cash-out
-  - 14-day forecast → weekday shape + month-end pressure-day highlight
-  - Savings plan → safety buffer + reduce/delay/switch trade-offs
-  - Plain-language Bangla coach + 3-layer Provenance (no invented figures)
-  - Voice goal input → spoken Bangla routes straight into the savings solver
-- **Cited figures** in the product's own "cite your sources" guard:
-  - Fee burden: BSS 2020 (₳18.50/tk1,000), GSMA 2024 (bKash 74.05M customers)
-  - Cash-flow volatility: World Bank WP-4923 (monga), Global Findex 2025
-    (43.3% account ownership; 20.2 pt gender gap)
-  - Financial literacy: Global Findex knowledge score (≈2 in 10), Bangladesh 53%
-    account ownership 2021, +26 pp mobile-money growth
+Everything works in Bangla and English, in light and dark, and on a phone.
 
+<table>
+  <tr>
+    <td width="64%"><img src="docs/assets/screen-forecast-dark.png" alt="The 14-day forecast in dark colours, with the likely range around the expected balance"></td>
+    <td width="18%"><img src="docs/assets/screen-home-bn-phone.png" alt="The home screen in Bangla on a phone"></td>
+    <td width="18%"><img src="docs/assets/screen-forecast-bn-phone.png" alt="The forecast in Bangla on a phone, in dark colours"></td>
+  </tr>
+</table>
 
-> **Judges:** open the link above — the 14-day forecast is the flagship feature
-> and the best single view of the project. The page calls the public API from the
-> browser: **no login, no build, no local setup**. The navigation reaches every
-> other screen. If a screen says it could not load, the free instance is waking
-> from idle — wait a moment and press **Try again**.
+## Results
 
----
+Measured on 75 simulated people the models never trained on.
 
-## 🏛️ Architecture & System Design
+| What | Result | Compared with |
+|---|---|---|
+| 14-day spending forecast, average error | **৳2,503** | ৳6,108 for a past average (59% less) |
+| 14-day net forecast, average error | **৳3,098** | ৳14,334 for a past average (78% less) |
+| Real balance inside the forecast range | **80%** | target 80% |
+| Unusual payments | **82%** of flags right, **68%** caught | 8% and 17% for a fixed taka limit |
+| Savings goals the planner said yes to | **65 of 86** held | 88 of 149 for the average month |
+| Consistency level (AUC, 0.5 is guessing) | **0.84** | 0.69 for the best single input |
 
-```text
-┌────────────────────────────────────────────────────────┐
-│               Web Frontend (Next.js 15)                │
-│  - App Router, TypeScript, Tailwind CSS                │
-│  - Printed ledger UI, one set of design tokens         │
-│  - Full Bilingual Support (Bangla ০-৯ / English)       │
-│  - Voice Input for spoken financial goals (Web Speech) │
-└───────────────────────────┬────────────────────────────┘
-                            │ REST / JSON (X-Demo-Token)
-┌───────────────────────────▼────────────────────────────┐
-│               Backend API (FastAPI)                    │
-│  - Deterministic Synthetic Ledger (501 users, 176k tx) │
-│  - 14-Day LightGBM Cash-Flow Forecaster (MAE + SHAP)   │
-│  - Tested forecast range and a safe-to-spend figure    │
-│  - Isolation Forest Spending Anomaly & Fee Switcher    │
-│  - Consistency Band Classifier (Logistic Regression)   │
-│  - Template & LLM Multi-Provider Verbalizer            │
-│  - Fairness & Metrics Store (metrics.json)             │
-└────────────────────────────────────────────────────────┘
+**Where it falls short**
+
+- **Fairness misses our 15% target.** 46 of 133 group comparisons are outside it. The
+  forecast serves students and remittance receivers worst. We do not claim the models are
+  group-fair.
+- **Nearly half of unusually large payments are missed.**
+- **Single-day spending is hard to predict:** only 7% better than a past average.
+- **The planner is cautious.** It turned down 126 goals that were within reach.
+- **All data is simulated.** Real people may give different results.
+
+Full tables and method: [`REPORT.md`](./REPORT.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  W["Web app<br/>Next.js · TypeScript"] -->|REST / JSON| A["API<br/>FastAPI"]
+  A --> D[("Simulated ledger<br/>SQLite")]
+  A --> M["Models<br/>forecast · range<br/>unusual payments · consistency"]
+  A --> R["Rules<br/>savings plan · fees<br/>money health"]
+  D --> M
+  D --> R
+  M --> V["Wording<br/>templates or optional LLM"]
+  R --> V
+  V --> G["Checks<br/>figures · banned claims"]
+  G --> A
 ```
 
----
+Figures come from the models and rules, never from the language model. An LLM only words
+the answer, and any answer holding a figure it was not given is replaced by a template. The
+app works fully with no LLM key.
 
-## 🚀 Key Features
-
-1. **14-Day Cash-Flow Forecast (`POST /forecast`)**
-   - Predicts daily inflow, outflow, and net balance using LightGBM.
-   - Shows a low-to-high range for the balance, trained to hold 8 days in 10 and checked on people the model never saw.
-   - **Safe to spend:** the lowest balance the range expects before the window ends, less the safety buffer.
-   - Marks days that may fall below the buffer, and explains predictions via SHAP feature drivers. `window: "month_end"` forecasts across a month-end.
-2. **Realistic Savings Plan (`POST /savings-plan`)**
-   - Calculates monthly savings feasible from real surplus after a share of a one-off safety buffer (three days of spending, spread over the plan).
-   - Provides concrete trade-offs (reduce, delay, switch) and computes the financial cost of doing nothing.
-   - Starting points from `GET /goal-templates`; a chosen goal and its progress are kept on the person's own device.
-   - The monthly figure is the middle one of the person's full months, so payday timing or one freak salary cannot inflate it.
-   - Tested on 450 goals from 75 held-out people: it said yes to 86 and 65 of those held (76%), against 59% for the average month with no buffer. It also turned down 126 goals that were within reach. The metrics screen says so.
-3. **Spending Companion & Fee Switcher (`POST /anomalies`)**
-   - Unsupervised Isolation Forest detects unusual transaction timing and volume.
-   - Calculates exact savings from switching agent cash-outs to digital app transfers.
-4. **Consistency Signal (`POST /credit-readiness`)**
-   - Educational consistency band (Building / Steady / Strong), strictly labeled as **not a credit score or lending decision**.
-5. **Goal Copilot & Voice Input (`POST /parse-goal`)**
-   - Spoken Bangla/English goal extraction (e.g., *"৬ মাসে ৩০ হাজার টাকা জমাতে চাই"*) directly populating the savings solver.
-6. **Transparent Model Metrics & Cohort Fairness (`GET /metrics`)**
-   - Public evaluation metrics comparing all models against naive trailing averages and fixed-threshold baselines.
-   - Lists all 72 fairness comparisons across persona, district and income band, including those outside the 15% target.
-7. **Customer Impact Instrumentation & Telemetry (`POST /feedback`, `POST /events`)**
-   - Privacy-first append-only telemetry measuring the complete recommendation lifecycle (`shown → accepted/rejected → action_completed`).
-   - Zero fabrication: Real feedback helpfulness, understanding rates, and action completion rates computed with exact denominators; safe empty state handling.
-   - Distinct separation of 3 evidence layers: Offline ML Models, Live Product Telemetry, and Counterfactual Macroeconomic Policy Simulation.
-   - See [`docs/CUSTOMER_IMPACT.md`](./docs/CUSTOMER_IMPACT.md).
-8. **Money Health (`GET /health-coach`)**
-   - Five everyday habits scored by published rules, not a model, with the next one to work on.
-9. **Overview and Tips (`GET /overview`, `GET /tips`)**
-   - The 30-day ledger behind the home and spending screens, and tips drawn from the person's own transactions.
-
----
-
-## 🧰 Technology Stack
-
-### Languages & Frameworks
-
-| Layer | Technology |
+| Part | Built with |
 |---|---|
-| Frontend language | TypeScript 5.7, React 19 |
-| Frontend framework | Next.js 15 (App Router, static prerender) |
-| Styling | Tailwind CSS 4, Recharts 3 |
-| Backend language | Python 3.12 |
-| Backend framework | FastAPI 0.142 + Uvicorn (ASGI) |
-| Validation & config | Pydantic 2.13, pydantic-settings, PyYAML |
-| Database | SQLite (generated deterministically at build time) |
+| Web | Next.js 15, React 19, TypeScript, Tailwind CSS 4, Recharts |
+| API | Python 3.12, FastAPI, Pydantic, SQLite |
+| Forecast and range | LightGBM, with SHAP for the reasons |
+| Unusual payments | Own rarity model, against each person's own past |
+| Consistency | Logistic regression (scikit-learn) |
+| Wording | Templates, or any OpenAI-compatible provider with two backups |
+| Voice | The browser's Web Speech API |
+| Hosting | Vercel (web), Render (API), GitHub Actions (CI) |
 
-### AI / ML Models
+<details>
+<summary><b>API endpoints</b></summary>
 
-| Model | Library | Task |
-|---|---|---|
-| **LightGBM regressors** (inflow, outflow, net) | `lightgbm==4.7.0` | 14-day daily cash-flow forecast |
-| **SHAP** | `shap==0.52.0` | Per-prediction feature attribution ("drivers") |
-| **Isolation Forest** | `scikit-learn==1.9.1` | Unsupervised spending-anomaly detection |
-| **Logistic Regression** | `scikit-learn==1.9.1` | Consistency-band classifier |
-| **LLM verbalizer** | `openai==3.23.0` (OpenAI-compatible) | Natural-language + intent classification |
-| Baselines | `scikit-learn`, `numpy`, `pandas` | Naive trailing-average / fixed-threshold comparators |
+| Endpoint | Purpose |
+|---|---|
+| `GET /overview` | The 30-day summary behind Home and Spending |
+| `POST /forecast` | 14-day forecast; `window: "month_end"` starts at the 28th |
+| `POST /savings-plan` | Checks a goal and lists the trade-offs |
+| `GET /goal-templates` | Common goals to start from |
+| `POST /parse-goal` | Finds the goal in a typed or spoken sentence |
+| `POST /chat-explain` | Answers a question about the person's money |
+| `POST /anomalies` | Unusual payments and cash-out fees |
+| `POST /credit-readiness` | Consistency level, for education only |
+| `GET /health-coach` | Money health and its five habits |
+| `GET /tips` | Tips from the person's own transactions |
+| `GET /metrics` | Model results and fairness |
+| `POST /feedback`, `POST /events` | Whether advice was useful, without personal data |
+| `GET /health`, `GET /me` | Service status, and the demo user |
 
-### AI Services & APIs
+Interactive docs are at `/docs` on the API host.
 
-- **LLM provider (optional at runtime).** Any OpenAI-compatible chat-completions
-  endpoint via `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`, plus **two
-  independent backup providers** (`LLM_BACKUP_*`) tried in order, so a revoked
-  or rate-limited primary key cannot take the demo down. Works with OpenAI,
-  Groq, Together, OpenRouter, or a local Ollama.
-  **The app is fully functional with no key at all** — a deterministic
-  Bangla/English template verbalizer takes over, so no judge is ever blocked by
-  an expired quota.
-- **No external AI service is required to run the project.** All models are
-  trained offline from synthetic data and their artifacts are committed.
-- **Web Speech API** (browser-native) for Bangla/English voice goal input — no
-  third-party speech SDK or cloud transcription service.
+</details>
 
-### Hosting
+<details>
+<summary><b>Project structure</b></summary>
 
-- **Frontend:** Vercel (Next.js) · **Backend:** Render free web service (blueprint: [`render.yaml`](./render.yaml))
-- **CI/CD:** GitHub Actions — tests, frontend build, live API smoke test, Docker build on every push
+```text
+.
+├── backend/
+│   ├── app/            FastAPI app: routers, services, schemas, config
+│   ├── data/           synthetic generator + config.yaml (fixed seeds)
+│   ├── ml/             training, evaluation, committed artifacts/
+│   ├── genai/          LLM client (multi-provider) + template fallback
+│   ├── rules/          domain rules (fee switcher, pressure days)
+│   ├── scripts/        generate_data, seed_demo_user, train_all, security_probe
+│   └── tests/          pytest suite
+├── web/                Next.js 15 App Router frontend (TypeScript, Tailwind)
+├── docs/               evidence: logic chain, audits, data assumptions, runbooks
+├── render.yaml         one-click Render blueprint
+├── docker-compose.yml  local API + web
+└── Makefile            api / web / test / train shortcuts
+```
 
----
+</details>
 
-## 🖥️ Requirements
+## Quick start
 
-| Requirement | Version | Notes |
-|---|---|---|
-| Python | **3.12** (3.10+ works) | `requirements.txt` pins exact versions for reproducibility |
-| Node.js | **22.12+** | Frontend only; the test runner needs it |
-| npm | 9+ | Ships with Node |
-| Git | any | To clone |
+You need **Python 3.12** (3.10 or later works), **Node.js 22.12+** and Git. No GPU, paid
+service or outside database.
 
-**No GPU, no CUDA, no external database and no paid service are required** —
-everything runs CPU-only on a standard laptop. Models are small (largest
-artifact ≈ 2.8 MB) and inference is in-process. GitHub, Render's free tier and
-Vercel's hobby tier are all free; an LLM key is **optional** because the
-template fallback works without one.
-
----
-
-## 🛠️ Local Development Setup
-
-### Prerequisites
-- Python 3.10+ (Python 3.12 recommended)
-- Node.js 22.12+ and npm
-
-### 1. Backend Setup
+**1. Start the API**
 
 ```bash
-# Clone the repository
 git clone https://github.com/Soumitra-32/AI_DEV_FEST.git
 cd AI_DEV_FEST
 
-# Create and activate virtual environment
 python3 -m venv .venv
-source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
-
-# Install dependencies
+source .venv/bin/activate                  # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
+cp .env.example .env                       # then set DEMO_AUTH_TOKEN to any random text
 
-# Configure backend environment
-cp .env.example .env             # Windows: copy .env.example .env
-
-# Generate synthetic dataset and seed demo user (Rahim)
-python backend/scripts/generate_data.py
-python backend/scripts/seed_demo_user.py
-
-# Train ML models and generate artifacts (optional — pre-trained
-# artifacts are already committed under backend/ml/artifacts/)
-python backend/scripts/train_all.py
-
-# Run FastAPI backend server
+python backend/scripts/generate_data.py    # simulated transactions
+python backend/scripts/seed_demo_user.py   # the demo user, Rahim
 python -m uvicorn backend.app.main:app --reload --port 8000
 ```
-Backend API will be live at `http://localhost:8000` (Swagger docs at `http://localhost:8000/docs`).
 
-> **Note on training:** `train_all.py` is only needed if you change the data
-> generator, features, or model hyperparameters. Because `requirements.txt` pins
-> exact dependency versions, the committed artifacts stay reproducible. Skipping
-> it is the normal path — steps 1–4 are enough to run the full app.
-
-#### Alternative: one-command Docker run
-
-```bash
-docker compose up --build
-```
-This starts the API on `:8000` and the frontend on `:3000` with no manual
-venv or npm setup (see [`docker-compose.yml`](./docker-compose.yml)).
-
----
-
-### 2. Frontend Setup
+**2. Start the web app**, in a second terminal
 
 ```bash
 cd web
-
-# Install dependencies
 npm install
-
-# Configure frontend environment
-cp .env.local.example .env.local
-
-# Run Next.js dev server
+cp .env.local.example .env.local           # use the same token as in .env
 npm run dev
 ```
-Frontend will be live at `http://localhost:3000`.
 
----
+Open <http://localhost:3000>. The API docs are at <http://localhost:8000/docs>.
 
-## ⚙️ Environment Variables Reference
+**Or use Docker** for both: `docker compose up --build`
 
-### Backend (`.env` at repo root)
+The trained models are in the repository. Run `python backend/scripts/train_all.py` only
+after changing the data, inputs or model settings. `make api`, `make web`, `make test` and
+`make train` are shortcuts.
 
-> **All values below are placeholders. No real secret is committed to this
-> repository.** Copy `.env.example` to `.env` and fill in your own values.
-> `.env` is gitignored and never deployed — on Render and Vercel you set these
-> in each platform's dashboard instead (see [Production Deployment](#-production-deployment)).
+## Configuration
+
+Only four settings are required. The rest have working defaults.
+
+| Setting | Where | Value |
+|---|---|---|
+| `DEMO_AUTH_TOKEN` | `.env` | Any random text. The API refuses to start on the placeholder |
+| `CORS_ORIGINS` | `.env` | The web app's address, without a trailing slash |
+| `NEXT_PUBLIC_API_URL` | `web/.env.local` | The API's address, without a trailing slash |
+| `NEXT_PUBLIC_DEMO_TOKEN` | `web/.env.local` | The same text as `DEMO_AUTH_TOKEN` |
+
+`NEXT_PUBLIC_` values are built into the page and visible to anyone, so never put a real
+secret there. Changing one needs a new build.
+
+<details>
+<summary><b>All API settings</b></summary>
 
 | Variable | Required? | Purpose | Example / Default |
 |---|---|---|---|
@@ -280,64 +241,59 @@ Frontend will be live at `http://localhost:3000`.
 | `FEEDBACK_SALT` | No | Salt used to anonymise feedback records | `shonchoy-feedback-v1` |
 | `ALLOW_DEFAULT_TOKEN` | No | `1` bypasses the placeholder-token boot guard. **Local use only — never set in production.** | unset |
 
-### Frontend (`web/.env.local`)
+</details>
+
+<details>
+<summary><b>All web settings</b></summary>
 
 | Variable | Required? | Purpose | Value |
 |---|---|---|---|
 | `NEXT_PUBLIC_API_URL` | **Yes** | Backend API base URL. **No trailing slash** — a trailing slash produces `//path` and every request 404s. | Local: `http://localhost:8000` · Prod: `https://shonchoy-copilot-api.onrender.com` |
 | `NEXT_PUBLIC_DEMO_TOKEN` | **Yes** | Demo token sent as the `X-Demo-Token` header. Must be **identical** to the backend's `DEMO_AUTH_TOKEN`. | Same value as `DEMO_AUTH_TOKEN` |
 
-> **`NEXT_PUBLIC_*` variables are inlined into the browser bundle at build time.**
-> Changing them requires a **redeploy** on Vercel, not just a restart. This also
-> means they are visible to anyone who opens DevTools — never place a real
-> secret behind a `NEXT_PUBLIC_` name.
+</details>
 
----
-
-## 🏃 Run & Build Commands
-
-### Run (development)
-
-| What | Command | URL |
-|---|---|---|
-| Backend API | `python -m uvicorn backend.app.main:app --reload --port 8000` | http://localhost:8000 |
-| API docs | (same server) | http://localhost:8000/docs |
-| Frontend dev server | `cd web && npm run dev` | http://localhost:3000 |
-| Both via Docker | `docker compose up --build` | http://localhost:3000 |
-
-Both servers are required for the full app: the Next.js frontend calls the
-FastAPI backend over HTTP.
-
-### Build (production)
-
-| What | Command | Output |
-|---|---|---|
-| Frontend production build | `cd web && npm run build` | `web/.next/` |
-| Serve the frontend build | `cd web && npm start` | http://localhost:3000 |
-| Frontend type-check | `cd web && npm run typecheck` | — |
-| Frontend lint | `cd web && npm run lint` | — |
-| Backend production run | `python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT` | — |
-| Backend container image | `docker build -f backend/Dockerfile -t shonchoy-api .` | — |
-
-### Makefile shortcuts
+## Testing
 
 ```bash
-make api      # start the FastAPI server
-make web      # start the Next.js dev server
-make test     # run the backend and web tests
+python -m pytest backend/tests -q                                      # API, models, safety rules
+cd web && npm run typecheck && npm run lint && npm run test:coverage   # web app
+python backend/scripts/security_probe.py                               # needs the API running
 ```
 
----
+GitHub Actions runs the backend tests, the web build, a live check of the API and a Docker
+build on every push and pull request.
 
-## 🌐 Production Deployment
+<details>
+<summary><b>Check each feature by hand</b></summary>
 
-The project is deployed and live:
+| Feature | How to verify |
+|---|---|
+| Safe to spend | Home page — the headline amount and a bar of what the balance is needed for; `/forecast` shows the subtraction behind it |
+| Cash-flow forecast | `/forecast` — balance with its range; press any of the 14 days for its figures; open "All days in one table"; then the drivers |
+| Month-end pressure | `/forecast?window=month_end`, or "From month end (the 28th)" on `/forecast` |
+| Savings plan | `/plan` — enter a goal or pick a common one, compare what can be saved with what it needs, save it, then record a deposit and undo it |
+| Anomalies & fee switcher | `/spending` — the total split by category, the agent-to-app saving, how many payments were checked and any that stood out |
+| Tips | `/tips` — try, finish or hide a tip; the choice survives a reload |
+| Money health | `/health` — score on a line from Fragile to Strong, points earned and lost for five habits, and where to act on the weakest |
+| Consistency signal | `/signal` — level, what raised or lowered it, and "This is not a loan eligibility decision" |
+| Model metrics | `/metrics` — three targets marked met or missed, models vs simple rules, the forecast range, every fairness comparison and the goal test |
+| Voice goal input | Home page → press **Speak**, say e.g. *"৬ মাসে ৩০ হাজার টাকা জমাতে চাই"*, check the words, press **Ask**, then **Check this goal** |
+| Bilingual UI | Press **English** or **বাংলা** (foot of the left menu, or top of the screen on a phone); all pages follow |
+| Light and dark | Press the moon or sun beside it; until then the app follows the device |
 
-- **Frontend:** https://shonchoy-copilot.vercel.app (Vercel)
-- **Backend:** `https://shonchoy-copilot-api.onrender.com` (Render, free tier)
+</details>
 
-### Backend on Render
-The repository includes a ready-to-deploy [`render.yaml`](./render.yaml) blueprint:
+## Deployment
+
+The web app runs on Vercel and the API on Render, at
+`https://shonchoy-copilot-api.onrender.com`. Deploy the API first, then give Vercel its address.
+
+<details>
+<summary><b>API on Render</b></summary>
+
+[`render.yaml`](./render.yaml) holds the whole setup.
+
 1. Connect your GitHub repository to Render.
 2. Render detects `render.yaml` automatically.
 3. Build command installs dependencies and seeds the deterministic dataset:
@@ -350,159 +306,74 @@ The repository includes a ready-to-deploy [`render.yaml`](./render.yaml) bluepri
    ```
 5. Set environment variables `DEMO_AUTH_TOKEN` and `CORS_ORIGINS` (pointing to your Vercel URL).
 
-### Frontend on Vercel
+</details>
+
+<details>
+<summary><b>Web app on Vercel</b></summary>
+
 1. Import the repository in Vercel and set the root directory to `web`.
 2. Configure Environment Variables:
    - `NEXT_PUBLIC_API_URL`: Your deployed Render backend URL (e.g. `https://shonchoy-copilot-api.onrender.com`).
    - `NEXT_PUBLIC_DEMO_TOKEN`: Same token configured in Render.
 3. Deploy.
 
-> Full click-by-click runbook, smoke-test commands and first-deploy failure
-> table: [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) §4a. Deploy the API first,
-> then copy its URL into Vercel's `NEXT_PUBLIC_API_URL`.
+</details>
 
----
-
-## 🧪 Testing & Verification
-
-### Run the automated tests
+<details>
+<summary><b>Check a deployment</b></summary>
 
 ```bash
-# Backend — API contracts, auth, ML pipelines, fairness, guardrails
-python -m pytest backend/tests -q
-
-# Frontend — types, lint, tests with coverage limits
-cd web && npm run typecheck && npm run lint && npm run test:coverage
-```
-
-### Verify the deployed instance
-
-```bash
-# 1. Service is up and the dataset is loaded (this endpoint is public)
 curl https://shonchoy-copilot-api.onrender.com/health
-
-# 2. Auth works — replace <token> with your DEMO_AUTH_TOKEN.
-#    This is the real connectivity test: /health is public and cannot fail,
-#    whereas /me requires a valid token and returns 403 otherwise.
 curl -H "X-Demo-Token: <token>" https://shonchoy-copilot-api.onrender.com/me
-curl -H "X-Demo-Token: <token>" https://shonchoy-copilot-api.onrender.com/metrics
 ```
 
-A healthy `/health` reports `"status": "ok"` with `users`, `transactions` and a
-`features` map. Note `"llm": false` is expected when no API key is configured —
-the deterministic template verbalizer takes over and every feature still works.
+`/health` is public; `/me` returns 403 when the token is wrong. `"llm": false` is normal
+without an API key.
 
-### Manual feature verification
+</details>
 
-With both local servers running, walk through:
-
-| Feature | How to verify |
-|---|---|
-| Safe to spend | Home page — the headline amount; `/forecast` shows the subtraction behind it |
-| Cash-flow forecast | `/forecast` — balance with its range, daily money in and out, the same days as a table, and the drivers |
-| Month-end pressure | `/forecast?window=month_end`, or the second button on `/forecast` |
-| Savings plan | `/plan` — enter a goal or pick a common one, save it, then record a deposit and undo it |
-| Anomalies & fee switcher | `/spending` — how many payments were checked, any that stood out, and the agent-to-app saving |
-| Tips | `/tips` — try, finish or hide a tip; the choice survives a reload |
-| Money health | `/health` — score, next step and five habits |
-| Consistency signal | `/signal` — band plus an explicit "not a credit score" disclaimer |
-| Model metrics | `/metrics` — models vs simple rules, the forecast range, every fairness comparison and the goal test |
-| Voice goal input | Home page → speak e.g. *"৬ মাসে ৩০ হাজার টাকা জমাতে চাই"* |
-| Bilingual UI | Toggle বাংলা / EN in the header; all pages follow |
-
-### Security probe
-
-With the API running locally:
-```bash
-python backend/scripts/security_probe.py
-```
-
-### CI
-
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push and PR:
-`pytest` → `npm run build` → a live smoke test of `/health`, `/me`, `/metrics`
-and `/parse-goal` → a Docker image build. A red pipeline blocks the Render and
-Vercel auto-deploy.
-
----
-
-## ⚙️ Other Configuration
-
-### Key configuration files
-
-| File | Purpose |
-|---|---|
-| [`render.yaml`](./render.yaml) | Render blueprint: build/start commands, region, health check, env defaults |
-| [`backend/data/config.yaml`](./backend/data/config.yaml) | Synthetic-data seeds and distributions — **fixed seeds make the demo reproducible** |
-| [`backend/ml/artifacts/`](./backend/ml/artifacts) | Committed trained models + `metrics.json`. Pre-trained, so no training step is needed |
-| [`docker-compose.yml`](./docker-compose.yml) | Local two-service stack (API + web) |
-| [`Makefile`](./Makefile) | Shortcuts: `make api` / `make web` / `make test` / `make train` |
-| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI pipeline |
-
-### Project structure
-
-```text
-.
-├── backend/
-│   ├── app/            FastAPI app: routers, services, schemas, config
-│   ├── data/           synthetic generator + config.yaml (fixed seeds)
-│   ├── ml/             training, evaluation, committed artifacts/
-│   ├── genai/          LLM client (multi-provider) + template fallback
-│   ├── rules/          domain rules (fee switcher, pressure days)
-│   ├── scripts/        generate_data, seed_demo_user, train_all, security_probe
-│   └── tests/          pytest suite
-├── web/                Next.js 15 App Router frontend (TypeScript, Tailwind)
-├── docs/               evidence: logic chain, audits, data assumptions, runbooks
-├── render.yaml         one-click Render blueprint
-├── docker-compose.yml  local API + web
-└── Makefile            api / web / test / train shortcuts
-```
-
-Generated `*.db`, `node_modules/`, `.env` and `*.jsonl` are git-ignored and not shown.
-
-### Documentation
-
-| Doc | Covers |
-|---|---|
-| [`docs/LOGIC_CHAIN.md`](./docs/LOGIC_CHAIN.md) | Product logic chain, end to end |
-| [`docs/DATA_ASSUMPTIONS.md`](./docs/DATA_ASSUMPTIONS.md) | Synthetic-data assumptions and known limits |
-| [`docs/ML_AUDIT_REPORT.md`](./docs/ML_AUDIT_REPORT.md) | Model evaluation, leakage checks, published findings |
-| [`docs/RESPONSIBLE_AI.md`](./docs/RESPONSIBLE_AI.md) | Responsible-AI, fairness, explainability |
-| [`docs/ARCHITECTURE_AUDIT.md`](./docs/ARCHITECTURE_AUDIT.md) | Architecture review and risks |
-| [`docs/SCALE_PLAN.md`](./docs/SCALE_PLAN.md) | Production scale and integration path |
-| [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) | Deployment runbook, smoke tests, troubleshooting |
-| [`REPORT.md`](./REPORT.md) | Project report with results |
-
-> **Disclosed finding:** the fairness gate reports `all_targets_met: false`
-> (worst relative gap 149.45% vs a 15% target). The models still train and
-> serve, but this project does **not** claim to be group-fair. See
-> [`docs/ML_AUDIT_REPORT.md`](./docs/ML_AUDIT_REPORT.md).
-
-### Privacy & compliance
-
-- **All data is synthetic** — 501 users and ~176k transactions from
-  `generate_data.py`. No real customer PII is stored, logged or sent.
-- **PII-free request logs** — method, path, status, duration only.
-- **Feedback is anonymised** — only a salted hash of the user id.
-- **The LLM never invents numbers** — it verbalises structured model output
-  only; every figure comes from the trained models or the synthetic ledger.
-- **No cookies/credentials** — auth rides a header, so `allow_credentials` is
-  off and CORS can be locked to a known origin.
-
-### Troubleshooting
+<details>
+<summary><b>Troubleshooting</b></summary>
 
 | Symptom | Fix |
 |---|---|
 | `ECONNREFUSED :8000` | start uvicorn (see Run & Build) |
-| "API unreachable" in the UI | check `NEXT_PUBLIC_API_URL`, then redeploy |
+| "We could not load this." on every screen | check `NEXT_PUBLIC_API_URL`, then redeploy |
 | Every web request 404s | `NEXT_PUBLIC_API_URL` has a trailing slash → `//path`; remove it |
 | 401/403 from the web app | Vercel token ≠ Render token; make both identical |
 | CORS error in console | add the exact Vercel origin to `CORS_ORIGINS`, redeploy Render |
 | Boot fails on placeholder token | set `DEMO_AUTH_TOKEN` in the Render dashboard |
 | First request slow / `source: template` | free instance waking from idle, or no LLM key — both expected |
 
----
+</details>
 
-## 📜 License & Compliance
+The full runbook is [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md).
 
-Built for **AI DEV FEST 2026**. All transaction records and user personas are synthetically generated for privacy-by-design. No real customer PII is stored or transmitted.
+## Documentation
+
+| Document | Covers |
+|---|---|
+| [`REPORT.md`](./REPORT.md) | The project report, with all results |
+| [`docs/USER_RESEARCH.md`](./docs/USER_RESEARCH.md) | Interviews, personas and cited figures |
+| [`docs/LOGIC_CHAIN.md`](./docs/LOGIC_CHAIN.md) | How each answer is worked out |
+| [`docs/RESPONSIBLE_AI.md`](./docs/RESPONSIBLE_AI.md) | Fairness, explanations and safety rules |
+| [`docs/CUSTOMER_IMPACT.md`](./docs/CUSTOMER_IMPACT.md) | How usefulness is measured |
+| [`docs/DATA_ASSUMPTIONS.md`](./docs/DATA_ASSUMPTIONS.md) | How the data is simulated, and its limits |
+| [`docs/ML_AUDIT_REPORT.md`](./docs/ML_AUDIT_REPORT.md) | An earlier audit of the models |
+| [`docs/ARCHITECTURE_AUDIT.md`](./docs/ARCHITECTURE_AUDIT.md) | Architecture review and risks |
+| [`docs/SCALE_PLAN.md`](./docs/SCALE_PLAN.md) | The path to production |
+| [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) | Deployment runbook |
+| [`docs/web-glossary.md`](./docs/web-glossary.md) | Every screen's wording in both languages |
+
+## Privacy and limits
+
+- **No real customer data.** All 501 people and about 176,000 transactions are generated.
+- **It never moves money** and never gives a loan decision, approval or credit score.
+- **Logs hold no personal data:** only method, path, status and time. Feedback carries a
+  salted hash in place of the user id.
+- **It is a demo.** Before real use the models need real, consented data and a new
+  fairness check.
+
+## License
+
+[MIT](./LICENSE). Built for AI DEV FEST 2026.
