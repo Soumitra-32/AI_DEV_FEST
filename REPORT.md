@@ -117,7 +117,7 @@ PII anywhere; request logs carry provider labels only.
 
 ### 4.1 Cash-flow forecast — LightGBM vs baselines (14-day horizon, 75 test users)
 
-Headline = 14-day totals (what the savings solver consumes), complete
+Headline = 14-day totals (what the forecast screen shows), complete
 windows only (truncated windows are dropped, so every total covers 14 days):
 
 | Flow | Model MAE | Seasonal-naive MAE | Trailing-avg MAE | Improvement vs best |
@@ -199,14 +199,30 @@ Potential saving at assumed adoption: **৳44–111/month** (20–50% of 222.25)
 Adoption is an assumption, not a measurement — labeled as such everywhere it
 appears, including the app's own fee card.
 
-Goal backtest (75 test users, goal ৳10,000 over months 5–6 = ৳5,000/mo,
-planned on months 1–4): the naive plan (goal ÷ months) is feasible-by-definition
-yet the actual months-5–6 income meets it only 14.7% of the time — a
-**85.3% false-feasible rate**. The solver (surplus minus a 1-std buffer in this
-simulation; 3-days-outflow buffer in the shipped app) blessed 0 users and was
-wrong 0% of the time: over-strict here, but it demonstrates the failure mode it
-exists to prevent — the naive plan failing during tight months. Buffer tuning
-against pressure-day dips is listed as pre-pilot work, not a solved problem.
+Goal backtest (75 test users). The app's own planner is asked at the end of
+March and of April for goals of 2%, 5% and 10% of monthly income, and judged on
+the two months that follow:
+
+| Goal, share of income | Within reach | Planner: held of said yes | Average month, no buffer |
+|---|---|---|---|
+| 2% | 91 of 150 | 37 of 48 | 50 of 77 |
+| 5% | 61 of 150 | 22 of 28 | 30 of 52 |
+| 10% | 39 of 150 | 6 of 10 | 8 of 20 |
+| All | 191 of 450 | 65 of 86 | 88 of 149 |
+
+About three in four yes answers held, on these users and on the 425 training and
+validation users alike (476 of 626, 76%, against 47% for a random yes). The
+planner still turned down 126 goals that were within reach.
+
+The 3-day safety buffer is set aside once and spread over the plan. Taking it out
+of every month, as before, was more reliable (132 of 157 on training and
+validation, 84%) but said yes to only 11% of the goals within reach, against 40%
+now. Nobody in the simulated data was trying to save, so this shows whether the
+money was there, not whether a plan helps someone save.
+
+An earlier version of this test asked everyone to save three months of spending
+in six months, which almost nobody in the data could do, and used its own formula
+instead of the app's planner. Its result (0 of 5) said nothing about the planner.
 
 ## 6. Fairness (plan §10: no group worse than 15% relative gap)
 

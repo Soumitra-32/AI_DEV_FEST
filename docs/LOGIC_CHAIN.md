@@ -41,7 +41,7 @@ POST /chat-explain {"message": "৬ মাসে ৳৩০,০০০ জমা�
 
 | Number | Computed by |
 |---|---|
-| goal, monthly amount, buffer, do-nothing cost | `rules/savings_solver.py` |
+| goal, monthly amount, buffer, do-nothing cost | `rules/savings_solver.py`, on the middle full month from `rules/typical_month.py` |
 | 14-day inflow/outflow, pressure days | `app/services/forecast_service.py` (LightGBM, trailing-average rule, or trailing-28-day anchor when the model disagrees with the user's own flows — disclosed in provenance) |
 | "why" behind a forecast day | `ml/explain.top_drivers` (LightGBM SHAP) |
 | cash-out fee and the cheaper channel | `services/explain_service.fees_context`, from `data/features.py` |

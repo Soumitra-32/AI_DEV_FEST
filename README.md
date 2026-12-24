@@ -49,10 +49,10 @@ assumption changes, and all cited Bangladesh statistics live in
 
 
 > **Judges:** open the link above — the 14-day forecast is the flagship feature
-> and the best single view of the project. It is fully client-side and calls the
-> public API from the browser: **no login, no build, no local setup**. Use the
-> bottom nav for savings, spending, signal and metrics. If it shows
-> *"API unreachable"*, the free instance is waking from idle — wait and refresh.
+> and the best single view of the project. The page calls the public API from the
+> browser: **no login, no build, no local setup**. The navigation reaches every
+> other screen. If a screen says it could not load, the free instance is waking
+> from idle — wait a moment and press **Try again**.
 
 ---
 
@@ -62,7 +62,7 @@ assumption changes, and all cited Bangladesh statistics live in
 ┌────────────────────────────────────────────────────────┐
 │               Web Frontend (Next.js 15)                │
 │  - App Router, TypeScript, Tailwind CSS                │
-│  - Printed Ledger UI (#F4EFE3 paper, #1E1B16 ink)      │
+│  - Printed ledger UI, one set of design tokens         │
 │  - Full Bilingual Support (Bangla ০-৯ / English)       │
 │  - Voice Input for spoken financial goals (Web Speech) │
 └───────────────────────────┬────────────────────────────┘
@@ -71,6 +71,7 @@ assumption changes, and all cited Bangladesh statistics live in
 │               Backend API (FastAPI)                    │
 │  - Deterministic Synthetic Ledger (501 users, 176k tx) │
 │  - 14-Day LightGBM Cash-Flow Forecaster (MAE + SHAP)   │
+│  - Tested forecast range and a safe-to-spend figure    │
 │  - Isolation Forest Spending Anomaly & Fee Switcher    │
 │  - Consistency Band Classifier (Logistic Regression)   │
 │  - Template & LLM Multi-Provider Verbalizer            │
@@ -84,10 +85,15 @@ assumption changes, and all cited Bangladesh statistics live in
 
 1. **14-Day Cash-Flow Forecast (`POST /forecast`)**
    - Predicts daily inflow, outflow, and net balance using LightGBM.
-   - Highlights month-end pressure days (days 28–31) and explains predictions via SHAP feature drivers.
+   - Shows a low-to-high range for the balance, trained to hold 8 days in 10 and checked on people the model never saw.
+   - **Safe to spend:** the lowest balance the range expects before the window ends, less the safety buffer.
+   - Marks days that may fall below the buffer, and explains predictions via SHAP feature drivers. `window: "month_end"` forecasts across a month-end.
 2. **Realistic Savings Plan (`POST /savings-plan`)**
-   - Calculates monthly savings feasible from real surplus while retaining a safety buffer.
+   - Calculates monthly savings feasible from real surplus after a share of a one-off safety buffer (three days of spending, spread over the plan).
    - Provides concrete trade-offs (reduce, delay, switch) and computes the financial cost of doing nothing.
+   - Starting points from `GET /goal-templates`; a chosen goal and its progress are kept on the person's own device.
+   - The monthly figure is the middle one of the person's full months, so payday timing or one freak salary cannot inflate it.
+   - Tested on 450 goals from 75 held-out people: it said yes to 86 and 65 of those held (76%), against 59% for the average month with no buffer. It also turned down 126 goals that were within reach. The metrics screen says so.
 3. **Spending Companion & Fee Switcher (`POST /anomalies`)**
    - Unsupervised Isolation Forest detects unusual transaction timing and volume.
    - Calculates exact savings from switching agent cash-outs to digital app transfers.
@@ -97,12 +103,16 @@ assumption changes, and all cited Bangladesh statistics live in
    - Spoken Bangla/English goal extraction (e.g., *"৬ মাসে ৩০ হাজার টাকা জমাতে চাই"*) directly populating the savings solver.
 6. **Transparent Model Metrics & Cohort Fairness (`GET /metrics`)**
    - Public evaluation metrics comparing all models against naive trailing averages and fixed-threshold baselines.
-   - Audits 72 demographic slices across 5 personas and 10 districts.
+   - Lists all 72 fairness comparisons across persona, district and income band, including those outside the 15% target.
 7. **Customer Impact Instrumentation & Telemetry (`POST /feedback`, `POST /events`)**
    - Privacy-first append-only telemetry measuring the complete recommendation lifecycle (`shown → accepted/rejected → action_completed`).
    - Zero fabrication: Real feedback helpfulness, understanding rates, and action completion rates computed with exact denominators; safe empty state handling.
    - Distinct separation of 3 evidence layers: Offline ML Models, Live Product Telemetry, and Counterfactual Macroeconomic Policy Simulation.
    - See [`docs/CUSTOMER_IMPACT.md`](./docs/CUSTOMER_IMPACT.md).
+8. **Money Health (`GET /health-coach`)**
+   - Five everyday habits scored by published rules, not a model, with the next one to work on.
+9. **Overview and Tips (`GET /overview`, `GET /tips`)**
+   - The 30-day ledger behind the home and spending screens, and tips drawn from the person's own transactions.
 
 ---
 
@@ -114,7 +124,7 @@ assumption changes, and all cited Bangladesh statistics live in
 |---|---|
 | Frontend language | TypeScript 5.7, React 19 |
 | Frontend framework | Next.js 15 (App Router, static prerender) |
-| Styling | Tailwind CSS 4, Recharts 3, lucide-react icons |
+| Styling | Tailwind CSS 4, Recharts 3 |
 | Backend language | Python 3.12 |
 | Backend framework | FastAPI 0.142 + Uvicorn (ASGI) |
 | Validation & config | Pydantic 2.13, pydantic-settings, PyYAML |
@@ -158,7 +168,7 @@ assumption changes, and all cited Bangladesh statistics live in
 | Requirement | Version | Notes |
 |---|---|---|
 | Python | **3.12** (3.10+ works) | `requirements.txt` pins exact versions for reproducibility |
-| Node.js | **18+** (20 recommended) | Frontend only |
+| Node.js | **22.12+** | Frontend only; the test runner needs it |
 | npm | 9+ | Ships with Node |
 | Git | any | To clone |
 
@@ -174,7 +184,7 @@ template fallback works without one.
 
 ### Prerequisites
 - Python 3.10+ (Python 3.12 recommended)
-- Node.js 18+ and npm
+- Node.js 22.12+ and npm
 
 ### 1. Backend Setup
 
@@ -253,6 +263,7 @@ Frontend will be live at `http://localhost:3000`.
 | `PORT` | No | API server port | `8000` |
 | `DEMO_AUTH_TOKEN` | **Yes** | Secret token that maps a request to the demo user. The API **refuses to start** on a placeholder value. Mirror the exact same string in Vercel as `NEXT_PUBLIC_DEMO_TOKEN`. | `your-random-token-here` |
 | `CORS_ORIGINS` | **Yes** | Comma-separated allow-list of browser origins. Must contain your frontend origin (no trailing slash). | `http://localhost:3000,http://127.0.0.1:3000,https://shonchoy-copilot.vercel.app` |
+| `TRUST_PROXY_HEADERS` | No | `true` only behind a proxy that sets `X-Forwarded-For` itself (Render does), so request limits apply per visitor. | `false` |
 | `CORS_ALLOW_LAN` | No | Set to `1` to allow all origins (LAN/mobile testing only). Never use in production. | unset |
 | `DATABASE_PATH` | No | Path to the SQLite database | `backend/data/shonchoy.db` |
 | `ARTIFACT_DIR` | No | Where trained model artifacts live | `backend/ml/artifacts` |
@@ -263,10 +274,9 @@ Frontend will be live at `http://localhost:3000`.
 | `LLM_BACKUP_API_KEY_1` / `_2` | No | Independent fallback providers, tried in order | `""` |
 | `LLM_BACKUP_BASE_URL_1` / `_2` | No | Fallback provider base URLs (may differ from primary) | `""` |
 | `LLM_BACKUP_MODEL_1` / `_2` | No | Fallback provider model ids | `""` |
-| `FEATURE_VOICE` | No | Toggle the Voice Copilot | `true` |
 | `FEATURE_SIGNAL` | No | Toggle the Consistency Signal page | `true` |
 | `FEATURE_METRICS` | No | Toggle the metrics evaluation endpoint | `true` |
-| `FEATURE_FORECAST` / `FEATURE_SAVINGS_PLAN` / `FEATURE_ANOMALIES` / `FEATURE_HEALTH_COACH` / `FEATURE_FEEDBACK` / `FEATURE_GOAL_TEMPLATES` / `FEATURE_TIPS` / `FEATURE_LLM` / `FEATURE_LLM_INTENT` | No | Per-module switches, no redeploy needed | `true` |
+| `FEATURE_FORECAST` / `FEATURE_SAVINGS_PLAN` / `FEATURE_ANOMALIES` / `FEATURE_HEALTH_COACH` / `FEATURE_FEEDBACK` / `FEATURE_GOAL_TEMPLATES` / `FEATURE_TIPS` / `FEATURE_LLM` | No | Per-module switches, no redeploy needed | `true` |
 | `FEEDBACK_SALT` | No | Salt used to anonymise feedback records | `shonchoy-feedback-v1` |
 | `ALLOW_DEFAULT_TOKEN` | No | `1` bypasses the placeholder-token boot guard. **Local use only — never set in production.** | unset |
 
@@ -304,7 +314,8 @@ FastAPI backend over HTTP.
 |---|---|---|
 | Frontend production build | `cd web && npm run build` | `web/.next/` |
 | Serve the frontend build | `cd web && npm start` | http://localhost:3000 |
-| Frontend type-check / lint | `cd web && npm run lint` | — |
+| Frontend type-check | `cd web && npm run typecheck` | — |
+| Frontend lint | `cd web && npm run lint` | — |
 | Backend production run | `python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT` | — |
 | Backend container image | `docker build -f backend/Dockerfile -t shonchoy-api .` | — |
 
@@ -313,7 +324,7 @@ FastAPI backend over HTTP.
 ```bash
 make api      # start the FastAPI server
 make web      # start the Next.js dev server
-make test     # run the backend test suite
+make test     # run the backend and web tests
 ```
 
 ---
@@ -360,8 +371,8 @@ The repository includes a ready-to-deploy [`render.yaml`](./render.yaml) bluepri
 # Backend — API contracts, auth, ML pipelines, fairness, guardrails
 python -m pytest backend/tests -q
 
-# Frontend — TypeScript type-check
-cd web && npm run lint
+# Frontend — types, lint, tests with coverage limits
+cd web && npm run typecheck && npm run lint && npm run test:coverage
 ```
 
 ### Verify the deployed instance
@@ -387,12 +398,15 @@ With both local servers running, walk through:
 
 | Feature | How to verify |
 |---|---|
-| Cash-flow forecast | `/forecast` — chart renders 14 days; SHAP drivers listed below it |
-| Month-end pressure | On `/forecast`, switch the window preset to the pinned month-end dates |
-| Savings plan | `/plan` — enter a goal, or use voice input on the home page |
-| Anomalies & fee switcher | `/spending` — flagged transactions and the agent-to-app savings figure |
+| Safe to spend | Home page — the headline amount; `/forecast` shows the subtraction behind it |
+| Cash-flow forecast | `/forecast` — balance with its range, daily money in and out, the same days as a table, and the drivers |
+| Month-end pressure | `/forecast?window=month_end`, or the second button on `/forecast` |
+| Savings plan | `/plan` — enter a goal or pick a common one, save it, then record a deposit and undo it |
+| Anomalies & fee switcher | `/spending` — how many payments were checked, any that stood out, and the agent-to-app saving |
+| Tips | `/tips` — try, finish or hide a tip; the choice survives a reload |
+| Money health | `/health` — score, next step and five habits |
 | Consistency signal | `/signal` — band plus an explicit "not a credit score" disclaimer |
-| Model metrics | `/metrics` — MAE/R² vs baselines and the cohort fairness table |
+| Model metrics | `/metrics` — models vs simple rules, the forecast range, every fairness comparison and the goal test |
 | Voice goal input | Home page → speak e.g. *"৬ মাসে ৩০ হাজার টাকা জমাতে চাই"* |
 | Bilingual UI | Toggle বাংলা / EN in the header; all pages follow |
 
@@ -448,8 +462,6 @@ Generated `*.db`, `node_modules/`, `.env` and `*.jsonl` are git-ignored and not 
 
 ### Documentation
 
-Full index with descriptions: [`docs/README.md`](./docs/README.md)
-
 | Doc | Covers |
 |---|---|
 | [`docs/LOGIC_CHAIN.md`](./docs/LOGIC_CHAIN.md) | Product logic chain, end to end |
@@ -469,7 +481,7 @@ Full index with descriptions: [`docs/README.md`](./docs/README.md)
 ### Privacy & compliance
 
 - **All data is synthetic** — 501 users and ~176k transactions from
-  `generate_data.py` via Faker. No real customer PII is stored, logged or sent.
+  `generate_data.py`. No real customer PII is stored, logged or sent.
 - **PII-free request logs** — method, path, status, duration only.
 - **Feedback is anonymised** — only a salted hash of the user id.
 - **The LLM never invents numbers** — it verbalises structured model output

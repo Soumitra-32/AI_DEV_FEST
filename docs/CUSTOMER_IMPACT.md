@@ -36,14 +36,15 @@ Shonchoy Copilot explicitly separates financial intelligence into three transpar
 
 Recommendations are treated as measurable commitments, not passive impressions:
 
-$$\text{Recommendation Shown} \xrightarrow{\text{User Choice}} \begin{cases} \text{Accepted} \xrightarrow{\text{Execution}} \text{Action Completed} \\ \text{Rejected} \\ \text{Reminded Later} \end{cases}$$
+$$\text{Recommendation Shown} \xrightarrow{\text{User Choice}} \begin{cases} \text{Accepted} \xrightarrow{\text{Execution}} \text{Action Completed} \\ \text{Rejected} \end{cases}$$
 
 ### Actions Supported in UI
 On each recommendation card (such as fee-saving channel switches or month-end budgeting buffers):
-* **`[I'll try this / এটি চেষ্টা করব]`**: Emits structured event `recommendation_accepted`.
-* **`[Not relevant / প্রাসঙ্গিক নয়]`**: Emits structured event `recommendation_rejected`.
-* **`[Remind me later / পরে মনে করিয়ে দিন]`**: Defers the recommendation without marking as rejected.
-* **`[Mark completed / সম্পন্ন করেছি]`**: Emits `recommendation_action_completed` once the user executes the guidance.
+* **`[I will try this / চেষ্টা করব]`**: Emits structured event `recommendation_accepted`.
+* **`[Not for me / আমার জন্য নয়]`**: Emits structured event `recommendation_rejected`.
+* **`[Mark as done / করে ফেলেছি]`**: Emits `recommendation_action_completed` once the user executes the guidance.
+
+Every choice can be undone and is kept on the person's own device. `recommendation_shown` is sent once each time the tips load, not again when the language changes. Undoing a choice sends no event, so the counts are of choices made, not of choices still standing.
 
 ### Denominator Integrity
 * $\text{Recommendation Acceptance Rate} = \frac{\text{recommendations accepted}}{\text{recommendations shown}}$
@@ -67,9 +68,7 @@ All telemetry and feedback endpoints strictly adhere to **Privacy by Design**:
 {
   "feature": "savings_plan",
   "helpful": true,
-  "understood": true,
-  "acted_on": true,
-  "rating": 5
+  "understood": true
 }
 ```
 
@@ -127,19 +126,12 @@ When Shonchoy Copilot starts with fresh or empty artifact stores:
 * `helpful_feedback_rate_pct`, `understanding_rate_pct`, and `action_completion_rate_pct` evaluate to `null`.
 * Counts remain `0`.
 * The `/metrics` UI renders the designated zero-data empty state:
-  > **No interaction data collected yet (কোনো ইন্টারঅ্যাকশন ডেটা এখনো সংগৃহীত হয়নি)**
-  > *Customer impact metrics update in real time as authenticated users interact with recommendations and submit feedback.*
+  > Nobody has used or rated the app yet, so there is nothing to show. (এখনো কেউ ব্যবহার করেননি বা মতামত দেননি, তাই দেখানোর মতো কিছু নেই।)
 
 Numbers are aggregated strictly from lines in `events.jsonl` and `feedback.jsonl`.
 
 ---
 
-## 5. Demo Mode & Presets
+## 5. Demo Mode
 
-For judging, demonstrations, and offline testing, Shonchoy Copilot features a persistent Demo Mode banner in the navigation bar:
-* **Banner**: `DEMO MODE — Using synthetic transaction data`
-* **Scenarios Available**:
-  1. **Healthy Cash Flow**: Typical daily-wage or retail shopkeeper surplus with steady inflows.
-  2. **Month-End Pressure**: Simulates scheduled rent and utility bills clustering on days 28–31.
-  3. **High Avoidable Fees**: Simulates frequent cash-outs qualifying for 0% Bangla QR or digital app transfer savings.
-  4. **Unusual Transaction**: Highlights spending anomalies detected by the Isolation Forest.
+A line above the header on every screen says the data is synthetic, in the reader's language. The forecast has two periods: the latest 14 days, and a month-end period that shows how rent and bills cluster around days 28–31.
