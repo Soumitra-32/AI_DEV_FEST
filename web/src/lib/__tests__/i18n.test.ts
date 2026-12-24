@@ -21,7 +21,7 @@ describe("copy", () => {
   });
 
   it("fills in the blanks", () => {
-    expect(translate("en", "home.title", { name: "Rahim" })).toContain("Rahim");
+    expect(translate("en", "home.asOfNamed", { name: "Rahim", date: "30 June" })).toContain("Rahim");
   });
 });
 

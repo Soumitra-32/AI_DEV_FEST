@@ -362,7 +362,7 @@ export const forecast: ForecastResponse = {
   },
   provenance: {
     prediction: "Next 14 days from 2025-07-01: net about 4,989 taka after fees.",
-    assumption: "Level from your own trailing-28-day average (anchor fallback): on your last 8 two-week stretches the net model missed by 5,566 taka against 180 for your own average.",
+    assumption: "Level from your own trailing-28-day average (anchor fallback): on your last 8 two-week stretches the model missed by 5,566 taka against 180 for your own average.",
     explanation: "No pressure day in this window — the wallet stays above the buffer.",
     source: "model",
     code: "anchor_level",
@@ -793,7 +793,7 @@ export const metrics: MetricsResponse = {
   ],
   anomaly: [
     {
-      model_name: "isolation_forest_behavior",
+      model_name: "payment_rarity",
       metric: "precision",
       flow: null,
       value: 26.72,
@@ -802,7 +802,7 @@ export const metrics: MetricsResponse = {
       improvement_pct: null
     },
     {
-      model_name: "isolation_forest_behavior",
+      model_name: "payment_rarity",
       metric: "recall",
       flow: null,
       value: 55.49,
@@ -811,7 +811,7 @@ export const metrics: MetricsResponse = {
       improvement_pct: 228.34
     },
     {
-      model_name: "isolation_forest_behavior",
+      model_name: "payment_rarity",
       metric: "f1",
       flow: null,
       value: 36.07,
@@ -820,7 +820,7 @@ export const metrics: MetricsResponse = {
       improvement_pct: 236.47
     },
     {
-      model_name: "isolation_forest_behavior",
+      model_name: "payment_rarity",
       metric: "auc",
       flow: null,
       value: 0.8392,
@@ -979,26 +979,32 @@ export const metrics: MetricsResponse = {
     {
       dimension: "income_band",
       group: "mid",
-      metric: "mae_net_bdt",
+      metric: "error_share_net_pct",
       band: null,
-      value: 5296.8874,
-      relative_gap_pct: 149.45
+      value: 43.1,
+      relative_gap_pct: 149.45,
+      beyond_chance: true,
+      error_bdt: 1622.51
     },
     {
       dimension: "income_band",
       group: "mid",
-      metric: "mae_inflow_bdt",
+      metric: "error_share_inflow_pct",
       band: null,
-      value: 3883.5119,
-      relative_gap_pct: 138.53
+      value: 22.5,
+      relative_gap_pct: 138.53,
+      beyond_chance: true,
+      error_bdt: null
     },
     {
       dimension: "income_band",
       group: "high",
-      metric: "mae_outflow_bdt",
+      metric: "error_share_outflow_pct",
       band: null,
-      value: 4122.7667,
-      relative_gap_pct: 116.85
+      value: 28.0,
+      relative_gap_pct: 116.85,
+      beyond_chance: true,
+      error_bdt: null
     },
     {
       dimension: "persona",
@@ -1006,15 +1012,19 @@ export const metrics: MetricsResponse = {
       metric: "band_share_pct",
       band: "Strong",
       value: 5.2632,
-      relative_gap_pct: -82.06
+      relative_gap_pct: -82.06,
+      beyond_chance: true,
+      error_bdt: null
     },
     {
       dimension: "district",
       group: "Sylhet",
-      metric: "anomaly_label_rate_pct",
+      metric: "anomaly_flag_rate_pct",
       band: null,
       value: 3.4386,
-      relative_gap_pct: 19.7
+      relative_gap_pct: 19.7,
+      beyond_chance: false,
+      error_bdt: null
     },
     {
       dimension: "persona",
@@ -1022,7 +1032,9 @@ export const metrics: MetricsResponse = {
       metric: "anomaly_flag_rate_pct",
       band: null,
       value: 5.0822,
-      relative_gap_pct: -14.82
+      relative_gap_pct: -14.82,
+      beyond_chance: true,
+      error_bdt: null
     }
   ],
   fairness_summary: {
@@ -1030,7 +1042,9 @@ export const metrics: MetricsResponse = {
     target_met: false,
     rows: 72,
     rows_outside_target: 46,
+    rows_beyond_chance: 17,
     worst_gap_pct: 149.45,
+    users: 800,
     min_users_per_group: 10,
     excluded_groups: 10
   },

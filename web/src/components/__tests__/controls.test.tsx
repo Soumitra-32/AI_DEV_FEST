@@ -6,7 +6,9 @@ import AppHeader from "@/components/AppHeader";
 import AskBox from "@/components/AskBox";
 import BottomNav from "@/components/BottomNav";
 import Feedback from "@/components/Feedback";
+import GoalForm from "@/components/GoalForm";
 import { MORE_NAV, PRIMARY_NAV } from "@/lib/navigation";
+import { themeEntry } from "@/lib/theme";
 import { server } from "@/test/msw/server";
 import { en, renderApp } from "@/test/render";
 
@@ -52,6 +54,25 @@ describe("Feedback", () => {
   });
 });
 
+describe("GoalForm", () => {
+  it("shows its starting amounts in the digits of the language that is on, but leaves typed ones alone", async () => {
+    const { user } = renderApp(
+      <>
+        <AppHeader />
+        <GoalForm goalBdt={30000} months={2} onSubmit={vi.fn()} />
+      </>,
+      "bn",
+    );
+    const [amount, months] = screen.getAllByRole("textbox") as [HTMLElement, HTMLElement];
+    expect(amount).toHaveValue("৩০,০০০");
+    await user.clear(months);
+    await user.type(months, "৪");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(amount).toHaveValue("30,000");
+    expect(months).toHaveValue("৪");
+  });
+});
+
 describe("navigation", () => {
   it("switches the whole app to the other language and remembers it", async () => {
     const { user } = renderApp(<AppHeader />, "bn");
@@ -60,6 +81,16 @@ describe("navigation", () => {
     expect(document.documentElement.lang).toBe("en");
     expect(localStorage.getItem("shonchoy_language")).toBe('"en"');
     expect(screen.getByText(en("app.demo"))).toBeVisible();
+  });
+
+  it("switches to dark colours, remembers it, and offers the way back", async () => {
+    const { user } = renderApp(<AppHeader />);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await user.click(screen.getByRole("button", { name: en("theme.dark") }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem(themeEntry.key)).toBe('"dark"');
+    await user.click(screen.getByRole("button", { name: en("theme.light") }));
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("reaches every screen from the header and marks the current one", () => {

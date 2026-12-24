@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ForecastPage from "@/app/forecast/page";
 import HealthPage from "@/app/health/page";
 import MetricsPage from "@/app/metrics/page";
+import NotFound from "@/app/not-found";
 import HomePage from "@/app/page";
 import PlanPage from "@/app/plan/page";
 import SignalPage from "@/app/signal/page";
@@ -13,7 +14,8 @@ import SpendingPage from "@/app/spending/page";
 import TipsPage from "@/app/tips/page";
 import type { AnomalyResponse, ForecastResponse } from "@/lib/api-types";
 import { savedGoalEntry, today } from "@/lib/goal";
-import { formatBDT } from "@/lib/i18n";
+import { formatBDT, formatDayMonth, formatPercent } from "@/lib/i18n";
+import { categoryName } from "@/lib/labels";
 import * as fixtures from "@/test/fixtures";
 import { server } from "@/test/msw/server";
 import { en, renderApp } from "@/test/render";
@@ -68,7 +70,22 @@ describe("home", () => {
   it("leads with the amount that is safe to spend", async () => {
     renderApp(<HomePage />);
     const amount = formatBDT(fixtures.forecast.safe_to_spend?.amount_bdt ?? NaN, "en");
-    expect(await screen.findByText(amount)).toBeVisible();
+    const heading = await screen.findByRole("heading", { name: en("safe.title") });
+    expect(heading.nextElementSibling).toHaveTextContent(amount);
+  });
+
+  it("still offers the forecast when there is no balance to work from", async () => {
+    server.use(http.post("*/forecast", () => HttpResponse.json({ ...fixtures.forecast, safe_to_spend: null })));
+    renderApp(<HomePage />);
+    expect(await screen.findByRole("link", { name: en("home.seeForecast") })).toHaveAttribute("href", "/forecast");
+    expect(screen.queryByText(en("safe.title"))).not.toBeInTheDocument();
+  });
+
+  it("moves to the box instead of sending an empty question", async () => {
+    const { user } = renderApp(<HomePage />);
+    await user.click(screen.getByRole("button", { name: en("ask.submit") }));
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(screen.queryByText(en("ask.thinking"))).not.toBeInTheDocument();
   });
 
   it("turns a sentence with an amount into a goal, without putting the words in the address", async () => {
@@ -105,31 +122,83 @@ describe("forecast", () => {
     expect(screen.getByRole("button", { name: en("forecast.window.month_end") })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("lists the tight days, and the heaviest days when none are tight", async () => {
+  it("opens on a tight day and says so in the title, or on the heaviest day when none are tight", async () => {
     const [first, ...rest] = fixtures.forecast.days;
     if (!first) throw new Error("the fixture has no days");
+    const last = formatDayMonth(fixtures.forecast.days.at(-1)?.date ?? "", "en");
+    const { unmount } = renderApp(<ForecastPage />);
+    expect(await screen.findByRole("heading", { level: 1 })).toBeVisible();
+    await screen.findByRole("heading", { name: en("forecast.titleClear", { date: last }) });
+    const heaviest = [...fixtures.forecast.days].sort((x, y) => y.predicted_outflow_bdt - x.predicted_outflow_bdt)[0];
+    expect(screen.getByRole("button", { pressed: true, name: formatDayMonth(heaviest?.date ?? "", "en") })).toBeVisible();
+    unmount();
+
     const tight: ForecastResponse = {
       ...fixtures.forecast,
       days: [{ ...first, is_pressure_day: true, pressure_reason: "below_buffer" }, ...rest],
     };
-    const { unmount } = renderApp(<ForecastPage />);
-    expect(await screen.findByText(en("forecast.noTight"))).toBeVisible();
-    unmount();
-
     server.use(http.post("*/forecast", () => HttpResponse.json(tight)));
     renderApp(<ForecastPage />);
     expect(await screen.findByText(en("forecast.tight.below_buffer"))).toBeVisible();
-    expect(screen.queryByText(en("forecast.noTight"))).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      en("forecast.titleTight", { date: last, count: "1" }),
+    );
+  });
+
+  it("shows the figures of the day that was pressed", async () => {
+    const { user } = renderApp(<ForecastPage />);
+    const day = fixtures.forecast.days[2];
+    if (!day || day.predicted_balance_bdt === null) throw new Error("the fixture needs a third day with a balance");
+    const name = formatDayMonth(day.date, "en");
+    await user.click(await screen.findByRole("button", { name }));
+    const details = screen.getByRole("heading", { level: 3, name }).parentElement;
+    expect(details).toHaveTextContent(formatBDT(day.predicted_balance_bdt, "en"));
+    expect(details).toHaveTextContent(formatBDT(-day.predicted_outflow_bdt, "en"));
   });
 
   it("shows every day in the table", async () => {
-    renderApp(<ForecastPage />);
-    const table = await screen.findByRole("table");
+    const { user } = renderApp(<ForecastPage />);
+    await user.click(await screen.findByText(en("forecast.asTable")));
+    const table = screen.getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(fixtures.forecast.days.length + 1);
   });
 });
 
 describe("plan", () => {
+  it("answers with a plain yes or no before the figures", async () => {
+    openWith("goal=30000&months=6");
+    const { unmount } = renderApp(<PlanPage />);
+    expect(await screen.findByText(en("plan.yes"))).toBeVisible();
+    expect(screen.queryByText(en("plan.no"))).not.toBeInTheDocument();
+    unmount();
+
+    server.use(http.post("*/savings-plan", () => HttpResponse.json(fixtures.planTooBig)));
+    renderApp(<PlanPage />);
+    expect(await screen.findByText(en("plan.no"))).toBeVisible();
+    expect(screen.queryByText(en("plan.yes"))).not.toBeInTheDocument();
+  });
+
+  it("says once that nothing needs to change, and confirms a saved goal", async () => {
+    openWith("goal=30000&months=6");
+    const { user } = renderApp(<PlanPage />);
+    await user.click(await screen.findByRole("button", { name: en("plan.save") }));
+    expect(screen.getAllByText(en("plan.option.fits"))).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent(en("plan.saved"));
+    const target = screen.getByRole("link", { name: en("home.goalOpen") }).getAttribute("href") ?? "";
+    expect(document.querySelector(target)).toHaveTextContent(en("goal.title"));
+  });
+
+  it("checks a ready-made goal when its row is pressed", async () => {
+    const { user } = renderApp(<PlanPage />);
+    const [template] = fixtures.goalTemplates.templates;
+    if (!template) throw new Error("the fixture has no templates");
+    await user.click(await screen.findByRole("button", { name: new RegExp(`^${template.label_en}`) }));
+    expect(useRouter().replace).toHaveBeenCalledWith(
+      `/plan?goal=${template.suggested_goal_bdt}&months=${template.default_months}`,
+      { scroll: false },
+    );
+  });
+
   it("explains a goal it cannot check instead of sending it", async () => {
     const { user } = renderApp(<PlanPage />);
     await user.type(screen.getByLabelText(en("plan.goal")), "lots");
@@ -199,6 +268,17 @@ describe("plan", () => {
 });
 
 describe("spending", () => {
+  it("names the biggest category in the title and gives its share of the total", async () => {
+    renderApp(<SpendingPage />);
+    const { top_categories: categories, outflow_bdt: total } = fixtures.overview;
+    const [biggest] = categories;
+    if (!biggest) throw new Error("the fixture has no categories");
+    const category = categoryName(biggest.key, "en");
+    expect(await screen.findByRole("heading", { level: 1, name: en("spending.titleBiggest", { category }) })).toBeVisible();
+    const parts = await screen.findByRole("list", { name: en("spending.categories") });
+    expect(parts).toHaveTextContent(formatPercent((biggest.amount_bdt / total) * 100, "en"));
+  });
+
   it("says so plainly when nothing stood out", async () => {
     renderApp(<SpendingPage />);
     const count = String(fixtures.anomalies.reviewed_count);
@@ -231,6 +311,20 @@ describe("spending", () => {
 });
 
 describe("tips", () => {
+  it("leads with the next open tip once the first is hidden, and keeps a finished one in place", async () => {
+    const { user } = renderApp(<TipsPage />);
+    const [first, second] = fixtures.tips.tips;
+    if (!first || !second) throw new Error("the fixture needs two tips");
+    expect(await screen.findByRole("heading", { level: 2, name: first.title_en })).toBeVisible();
+
+    await user.click(screen.getAllByRole("button", { name: en("tips.hide") })[0] as HTMLElement);
+    expect(screen.getByRole("heading", { level: 2, name: second.title_en })).toHaveFocus();
+
+    await user.click(screen.getAllByRole("button", { name: en("tips.try") })[0] as HTMLElement);
+    await user.click(screen.getByRole("button", { name: en("tips.done") }));
+    expect(screen.getByRole("heading", { level: 2, name: second.title_en })).toBeVisible();
+  });
+
   it("remembers a choice, reports it, and can undo it", async () => {
     const events: unknown[] = [];
     server.use(
@@ -250,6 +344,16 @@ describe("tips", () => {
     );
     await user.click(screen.getByRole("button", { name: `${en("state.undo")}: ${tip.title_en}` }));
     expect(screen.getByRole("heading", { level: 2, name: tip.title_en })).toBeVisible();
+  });
+
+  it("marks a tip you are trying in the folded list, and leads with one you bring back", async () => {
+    const [first, second] = fixtures.tips.tips;
+    if (!first || !second) throw new Error("the fixture needs two tips");
+    localStorage.setItem("shonchoy_tip_choices", JSON.stringify({ [first.id]: "hidden", [second.id]: "trying" }));
+    const { user } = renderApp(<TipsPage />);
+    await user.click(await screen.findByRole("button", { name: `${en("state.undo")}: ${first.title_en}` }));
+    expect(screen.getByRole("heading", { level: 2, name: first.title_en })).toHaveFocus();
+    expect(screen.getByText(second.title_en).closest("summary")).toHaveTextContent(en("tips.trying"));
   });
 
   it("counts a tip as done only after it was tried", async () => {
@@ -293,5 +397,28 @@ describe("metrics", () => {
     const outside = fixtures.metrics.fairness.filter((row) => Math.abs(row.relative_gap_pct) > target);
     await user.click(screen.getByRole("checkbox"));
     expect(within(table).getAllByRole("row")).toHaveLength(outside.length + 1);
+    expect(within(table).getAllByText(en("metrics.outsideByLuck"))).toHaveLength(
+      outside.filter((row) => !row.beyond_chance).length,
+    );
+  });
+});
+
+describe("a wrong address", () => {
+  it("says so in the reader's language and offers the way home", async () => {
+    const { container } = renderApp(<NotFound />, "bn");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("পাতাটি পাওয়া যায়নি");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/");
+    expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe("health", () => {
+  it("lists the habit with the most room to improve first", async () => {
+    renderApp(<HealthPage />);
+    const weakest = [...fixtures.healthCoach.factors].sort((a, b) => a.share - b.share)[0];
+    const list = await screen.findByRole("region", { name: en("health.factors") });
+    const habits = within(list).getAllByRole("heading", { level: 3 });
+    expect(habits).toHaveLength(fixtures.healthCoach.factors.length);
+    expect(habits[0]).toHaveTextContent(weakest?.label_en ?? "");
   });
 });
