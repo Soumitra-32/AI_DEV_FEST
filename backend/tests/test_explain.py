@@ -274,7 +274,7 @@ def test_every_intent_builds_a_context_or_an_empty_one(small_db) -> None:
     """A broken section must degrade to ``{}``, never to an exception."""
     for intent in guardrails.ALLOWED_INTENTS:
         context = explain_service.build_context(
-            DEMO_USER, intent, db_path=small_db, goal_bdt=30000.0, months=6, language="bn"
+            DEMO_USER, intent, db_path=small_db, goal_bdt=30000.0, months=6
         )
         assert context["user_id"] == DEMO_USER
 
@@ -396,15 +396,15 @@ def test_the_consistency_answer_is_a_band_not_a_score(client: TestClient) -> Non
 
 
 def test_rate_limiting_protects_the_endpoint(client: TestClient) -> None:
-    from backend.app.routers import chat_explain as router
+    from backend.app.rate_limit import chat_limiter
 
-    router._HITS.clear()
+    chat_limiter.reset()
     statuses = [
         client.post(
             "/chat-explain", json={"message": "fees?", "language": "en"}, headers=_auth()
         ).status_code
-        for _ in range(router.RATE_LIMIT_REQUESTS + 2)
+        for _ in range(chat_limiter.per_client + 2)
     ]
     assert statuses[0] == 200
     assert statuses[-1] == 429
-    router._HITS.clear()
+    chat_limiter.reset()

@@ -31,8 +31,10 @@ from .routers import (
     health,
     health_coach,
     metrics,
+    overview,
     parse_goal,
     savings_plan,
+    tips,
 )
 
 logger = logging.getLogger("shonchoy.main")
@@ -108,6 +110,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(events.router)
     app.include_router(metrics.router)
     app.include_router(parse_goal.router)
+    app.include_router(overview.router)
+    app.include_router(tips.router)
 
     @app.get("/", include_in_schema=False)
     def root() -> Dict[str, str]:

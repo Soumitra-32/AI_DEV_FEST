@@ -27,7 +27,7 @@ from backend.data import features as user_features
 from backend.data import generator
 from backend.genai import rag
 from backend.ml import explain as ml_explain
-from backend.rules import fee_switch, health_score
+from backend.rules import bangla, fee_switch, health_score
 
 from . import anomaly_service, forecast_service, plan_service, signal_service
 
@@ -64,7 +64,7 @@ def _recent_transactions(db_path: str | Path | None, user_id: str, days: int = W
     return frame.loc[frame["timestamp"].ge(cutoff)].reset_index(drop=True)
 
 
-def _cashout_pattern(spent: pd.DataFrame, cash_outs: pd.DataFrame) -> dict[str, Any]:
+def _cashout_pattern(cash_outs: pd.DataFrame) -> dict[str, Any]:
     """Where and when this user's cash-outs actually cluster (use 4).
 
     This is what turns "I don't understand these transactions" into a *story*:
@@ -83,9 +83,8 @@ def _cashout_pattern(spent: pd.DataFrame, cash_outs: pd.DataFrame) -> dict[str, 
     weekdays = stamps.dt.dayofweek.to_numpy()
     names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     counts = pd.Series(weekdays).value_counts()
-    # ``argsort`` rather than ``counts.index[0]``: the mode of a value-counts
-    # index is untyped to a checker, and this keeps the peak an int.
-    peak = names[int(counts.to_numpy()[int(counts.to_numpy().argmax())])] if len(counts) else None
+    # The index holds the weekday; the values hold how often it occurred.
+    peak = names[int(counts.index[int(counts.to_numpy().argmax())])]
     channel_counts = cash_outs["channel"].astype(str).value_counts().head(2)
     return {
         "cash_out_count": int(len(cash_outs)),
@@ -118,6 +117,7 @@ def transactions_context(
     top = totals.sort_values(by="amount_bdt", ascending=False).head(3)
     return {
         "window_days": days,
+        "until": frame["timestamp"].max().date().isoformat(),
         "count": int(len(frame)),
         "inflow_bdt": round(float(frame.loc[income, "amount_bdt"].sum()), 2),
         "outflow_bdt": round(float(frame.loc[~income, "amount_bdt"].sum()), 2),
@@ -125,10 +125,10 @@ def transactions_context(
         "shortfall_events": int(frame["is_shortfall"].sum()),
         "balance_bdt": round(float(frame.sort_values("timestamp")["balance_after"].iloc[-1]), 2),
         "top_categories": [
-            {"label": str(row["category"]), "amount_bdt": round(float(row["amount_bdt"]), 2)}
+            {"key": str(row["category"]), "amount_bdt": round(float(row["amount_bdt"]), 2)}
             for _, row in top.iterrows()
         ],
-        "pattern": _cashout_pattern(spent, spent.loc[spent["channel"].eq("cash_out")]),
+        "pattern": _cashout_pattern(spent.loc[spent["channel"].eq("cash_out")]),
     }
 
 
@@ -177,7 +177,6 @@ def _drivers(
     user_id: str,
     db_path: str | Path | None,
     artifact_dir: str | Path | None,
-    language: str,
 ) -> list[dict[str, Any]]:
     """Top SHAP drivers for this user's latest feature row (best effort).
 
@@ -192,13 +191,19 @@ def _drivers(
         if frame.features.empty:
             return []
         row = frame.features.sort_values("date").iloc[[-1]]
-        drivers = ml_explain.top_drivers(
-            row,
-            flow="outflow",
-            language=language,
-            artifact_dir=str(artifact_dir) if artifact_dir else None,
-        )
-        return [driver.as_dict() for driver in drivers]
+        by_language = {
+            language: ml_explain.top_drivers(
+                row,
+                flow="outflow",
+                language=language,
+                artifact_dir=str(artifact_dir) if artifact_dir else None,
+            )
+            for language in ("en", "bn")
+        }
+        return [
+            {**english.as_dict(), "detail_en": english.detail, "detail_bn": bangla.digits(translated.detail)}
+            for english, translated in zip(by_language["en"], by_language["bn"], strict=True)
+        ]
     except Exception as exc:  # artifacts missing, shap missing, short history
         logger.info("no SHAP drivers for %s: %s", user_id, type(exc).__name__)
         return []
@@ -208,7 +213,6 @@ def forecast_context(
     user_id: str,
     db_path: str | Path | None = None,
     artifact_dir: str | Path | None = None,
-    language: str = "bn",
 ) -> dict[str, Any]:
     """The 14-day outlook plus the SHAP drivers that explain it."""
     payload = forecast_service.build_forecast(
@@ -217,7 +221,7 @@ def forecast_context(
     )
     context = {key: value for key, value in payload.items() if key != "provenance"}
     context["source"] = payload["provenance"]["source"]
-    context["drivers"] = _drivers(user_id, db_path, artifact_dir, language)
+    context["drivers"] = _drivers(user_id, db_path, artifact_dir)
     return context
 
 
@@ -243,10 +247,19 @@ def consistency_context(user_id: str, db_path: str | Path | None = None) -> dict
     :func:`build_context` treats as a missing section rather than an error.
     """
     try:
-        return signal_service.build_signal(user_id, language="bn", db_path=db_path)
+        signal = signal_service.build_signal(user_id, language="en", db_path=db_path)
+        translated = signal_service.build_signal(user_id, language="bn", db_path=db_path)
     except Exception as exc:  # unknown user or a missing artifact
         logger.info("no consistency context for %s: %s", user_id, type(exc).__name__)
         return {}
+    # The chat answers in both languages at once, so both wordings travel.
+    signal["factors"] = [
+        {**english, "plain_language_en": english["plain_language"], "plain_language_bn": bangla_factor["plain_language"]}
+        for english, bangla_factor in zip(signal["factors"], translated["factors"], strict=True)
+    ]
+    signal["improvements_en"] = signal["improvements"]
+    signal["improvements_bn"] = translated["improvements"]
+    return signal
 
 
 def tips_context(user_id: str, db_path: str | Path | None = None, limit: int = 3) -> list[dict[str, Any]]:
@@ -332,7 +345,6 @@ def build_context(
     artifact_dir: str | Path | None = None,
     goal_bdt: Optional[float] = None,
     months: Optional[int] = None,
-    language: str = "bn",
 ) -> dict[str, Any]:
     """Assemble the structured context for one whitelisted intent.
 
@@ -349,7 +361,7 @@ def build_context(
             context["fees"] = fees_context(db_path, user_id)
         elif intent == "forecast":
             context["forecast"] = forecast_context(
-                user_id, db_path=db_path, artifact_dir=artifact_dir, language=language
+                user_id, db_path=db_path, artifact_dir=artifact_dir
             )
         elif intent == "savings_plan":
             context["plan"] = plan_context(
