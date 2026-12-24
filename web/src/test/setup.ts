@@ -65,6 +65,9 @@ HTMLElement.prototype.getBoundingClientRect = () => ({
   toJSON: () => {},
 });
 
+// jsdom does no layout, so it has nothing to scroll
+Element.prototype.scrollIntoView = () => {};
+
 // Mock Next.js navigation
 vi.mock("next/navigation", () => {
   const push = vi.fn();
