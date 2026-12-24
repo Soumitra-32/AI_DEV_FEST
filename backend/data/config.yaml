@@ -16,6 +16,7 @@ seeds:
   demo: 2026         # demo user "Rahim"
   anomaly: 99        # anomaly injection
   label: 555         # stability label generation
+  audit: 40000       # separate people for the fairness audit
 
 dataset:
   n_users: 500
@@ -38,6 +39,11 @@ split:
   train: 0.70
   val: 0.15
   test: 0.15
+
+fairness_audit:
+  # The 75 test users leave about ten people in most groups, where luck alone
+  # gives gaps well over 15%. These people are used for nothing else.
+  n_users: 800
 
 fee_rates:
   note: "assumed for simulation, not official upay pricing"

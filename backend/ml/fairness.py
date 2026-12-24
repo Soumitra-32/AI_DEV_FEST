@@ -3,10 +3,11 @@
 The plan's responsible-AI row (section 11) asks for three gaps, each across
 persona, district and income band:
 
-* **MAE gap (forecast)** — is the model less accurate for some group than for the
-  best-served one? Error is an *accuracy* metric, so the gap is measured against
-  the best group and "worse" always means a larger number.
-* **flag-rate gap (anomaly)** — does the forest call one group's payments odd
+* **error gap (forecast)** — is the model less accurate for some group than for the
+  best-served one? The error is a share of the money each person moves: in taka,
+  a group that earns twice as much would look half as well served by the same
+  model. The taka error is still reported beside it.
+* **flag-rate gap (anomaly)** — does the model call one group's payments odd
   more often than another's? This is a *parity* metric: neither a high nor a low
   rate is better, so the gap is measured against the whole population rate and
   the target is met only when the *absolute* gap is inside tolerance.
@@ -17,6 +18,11 @@ persona, district and income band:
 That difference is why :data:`HIGHER_IS_WORSE` exists: it records which way
 "exceeds the target" points for each metric, instead of leaving every reader to
 re-derive it from the metric name.
+
+A gap over the target can still be luck, because groups are samples of people.
+Each row therefore says whether its gap is larger than 95% of the gaps the same
+people show when their group labels are shuffled (``beyond_chance``). The verdict
+does not use it: a gap over the target is a miss either way.
 
 Two honest limits, both carried in the output rather than glossed over:
 
@@ -66,19 +72,22 @@ DEFAULT_MIN_USERS = 10
 #: marks a metric that is neither (unused today, kept so a future one has to say
 #: which way it points rather than defaulting silently).
 HIGHER_IS_WORSE: dict[str, bool] = {
-    "mae_inflow_bdt": True,
-    "mae_outflow_bdt": True,
-    "mae_net_bdt": True,
+    "error_share_inflow_pct": True,
+    "error_share_outflow_pct": True,
+    "error_share_net_pct": True,
     "anomaly_flag_rate_pct": False,
-    "anomaly_label_rate_pct": False,
     "band_share_pct": False,
 }
 
 FLOW_MEASURES: dict[str, str] = {
-    "inflow": "mae_inflow_bdt",
-    "outflow": "mae_outflow_bdt",
-    "net": "mae_net_bdt",
+    "inflow": "error_share_inflow_pct",
+    "outflow": "error_share_outflow_pct",
+    "net": "error_share_net_pct",
 }
+
+#: Shuffles behind ``beyond_chance``, and the share of them a real gap must beat.
+SHUFFLES = 1000
+CHANCE_LEVEL = 0.95
 
 
 def _relative_gap(value: float, reference: float) -> float:
@@ -128,59 +137,65 @@ def _small_groups(frame: pd.DataFrame, min_users: int) -> list[dict[str, Any]]:
     return excluded
 
 
-def _attach_groups(
-    joined: pd.DataFrame,
-    group_frame: pd.DataFrame,
-    min_users: int,
-) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
-    """Join demographics onto scored cells, dropping groups that are too small.
-
-    The small-group filter is applied on **users**, not on scored cells, because
-    a user contributes many cells: a group of 9 users can look large in cell
-    count and still be 9 people.
-    """
-    if joined.empty or group_frame.empty:
-        return joined, []
-    columns = [column for column in ("user_id", *DIMENSIONS) if column in group_frame.columns]
-    merged = joined.merge(group_frame[columns], on="user_id", how="left")
-
-    excluded = _small_groups(merged, min_users)
-    if excluded:
-        keep = merged[list(DIMENSIONS)].apply(
-            lambda row: not any(
-                row[dimension] == item["group"] and item["users"] < min_users
-                for dimension in DIMENSIONS
-                for item in excluded
-            ),
-            axis=1,
-        )
-        merged = merged.loc[keep]
-    return merged, excluded
-
-def _rows_from_values(
-    values: Mapping[tuple[str, str], float],
-    reference: float,
-    metric: str,
+def _group_rows(
+    users: pd.DataFrame, metric: str, min_users: int, best_group: bool
 ) -> list[dict[str, Any]]:
-    """One :class:`FairnessRow`-shaped dict per group, from a value table.
+    """One row per group that is large enough, with its gap from the reference.
 
-    ``reference`` defines "the rest", and it is the caller's choice because it is
-    the only thing that differs between the two kinds of metric: the best-scored
-    group for an error, the whole cohort for a parity rate.
+    ``users`` holds one row per person: ``_top`` and ``_base``, whose sums give a
+    group's value, beside the group columns. For an error (``best_group``) a group
+    is compared with the best one in the same dimension: a district holds every
+    occupation, so it could never match the best single occupation. A rate is
+    compared with everybody together.
     """
+    labels: list[tuple[str, str]] = []
+    members: list[np.ndarray] = []
+    for dimension in DIMENSIONS:
+        if dimension not in users.columns:
+            continue
+        for group in sorted(users[dimension].dropna().unique(), key=str):
+            inside = users[dimension].eq(group).to_numpy()
+            if inside.sum() >= max(min_users, 1):
+                labels.append((dimension, str(group)))
+                members.append(inside)
+    if not labels:
+        return []
+
+    member = np.stack(members).astype(float)
+    top, base = users["_top"].to_numpy(dtype=float), users["_base"].to_numpy(dtype=float)
+    everyone = float(top.sum() / base.sum())
+
+    dimensions = np.array([dimension for dimension, _ in labels])
+
+    def gaps(order: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        values = (member @ top[order]) / np.maximum(member @ base[order], 1e-9)
+        reference = np.full(len(values), everyone)
+        if best_group:
+            for dimension in set(dimensions):
+                rows = dimensions == dimension
+                reference[rows] = values[rows].min()
+        return values, reference
+
+    values, reference = gaps(np.arange(len(users)))
+    rng = np.random.default_rng(0)
+    shuffled = np.empty((SHUFFLES, len(labels)))
+    for index in range(SHUFFLES):
+        drawn, against = gaps(rng.permutation(len(users)))
+        shuffled[index] = np.abs(drawn - against) / np.maximum(np.abs(against), 1e-9)
+    luck = np.quantile(shuffled, CHANCE_LEVEL, axis=0) * 100.0
+
     rows: list[dict[str, Any]] = []
-    for (dimension, group), value in values.items():
-        gap = _relative_gap(value, reference)
-        rows.append(
-            {
-                "dimension": dimension,
-                "group": group,
-                "metric": metric,
-                "value": round(float(value), 4),
-                "relative_gap_pct": gap,
-                "exceeds_target": _exceeds(gap, metric),
-            }
-        )
+    for (dimension, group), value, against, chance in zip(labels, values, reference, luck):
+        gap = _relative_gap(float(value), float(against))
+        rows.append({
+            "dimension": dimension,
+            "group": group,
+            "metric": metric,
+            "value": round(float(value), 4),
+            "relative_gap_pct": gap,
+            "exceeds_target": _exceeds(gap, metric),
+            "beyond_chance": bool(abs(gap) > chance),
+        })
     return rows
 
 
@@ -193,7 +208,7 @@ def _forecast_gaps(
     horizon_days: int,
     min_users: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """Cumulative-flow MAE per group, on the cells :func:`evaluate` scored."""
+    """Error of the 14-day totals per group, as a share of the money people move."""
     if (
         featured is None
         or featured.empty
@@ -204,60 +219,37 @@ def _forecast_gaps(
     ):
         return [], [], {"status": "unavailable", "reason": "no forecast frame to score"}
     try:
-        joined, _ = forecast_evaluate.scored_cells(
-            featured, daily, splits, artifact_dir, horizon_days
-        )
+        totals = forecast_evaluate.window_totals(featured, splits, artifact_dir, horizon_days)
     except (ValueError, KeyError) as exc:
         return [], [], {"status": "unavailable", "reason": str(exc)}
 
-    merged, excluded = _attach_groups(joined, group_frame, min_users)
-    if merged.empty:
-        return [], excluded, {"status": "unavailable", "reason": "no group large enough"}
+    totals["_moved"] = (totals["actual_inflow"] + totals["actual_outflow"]) / 2.0
+    for side in ("actual", "predicted"):
+        totals[f"{side}_net"] = totals[f"{side}_inflow"] - totals[f"{side}_outflow"]
+    for flow in FLOW_MEASURES:
+        totals[f"_error_{flow}"] = (totals[f"predicted_{flow}"] - totals[f"actual_{flow}"]).abs()
+    people = totals.groupby("user_id")[["_moved", *(f"_error_{flow}" for flow in FLOW_MEASURES)]].mean()
+    people = people.loc[people["_moved"].gt(0)].reset_index().merge(group_frame, on="user_id", how="left")
 
-    totals = merged.groupby(["user_id", "date"], as_index=False).agg(
-        actual_inflow=("actual_inflow", "sum"),
-        predicted_inflow=("predicted_inflow", "sum"),
-        actual_outflow=("actual_outflow", "sum"),
-        predicted_outflow=("predicted_outflow", "sum"),
-    )
-    totals["actual_net"] = totals["actual_inflow"] - totals["actual_outflow"]
-    totals["predicted_net"] = totals["predicted_inflow"] - totals["predicted_outflow"]
-
+    excluded = _small_groups(people, min_users)
     rows: list[dict[str, Any]] = []
     summary: dict[str, Any] = {}
     for flow, metric in FLOW_MEASURES.items():
-        totals["_abs_error"] = (
-            totals[f"predicted_{flow}"] - totals[f"actual_{flow}"]
-        ).abs()
-        per_user = totals.groupby("user_id", as_index=False).agg(
-            _abs_error=("_abs_error", "sum"), _cells=("_abs_error", "size")
-        )
-        per_user["_mae"] = per_user["_abs_error"] / per_user["_cells"]
-        merged_users = per_user.merge(group_frame, on="user_id", how="left")
-
-        values: dict[tuple[str, str], float] = {}
-        for dimension in DIMENSIONS:
-            if dimension not in merged_users.columns:
-                continue
-            grouped = merged_users.groupby(dimension)["_mae"]
-            # A plain dict, not ``Series[group]``: the group keys come back as
-            # ``Hashable``, which ``Series.__getitem__`` has no overload for.
-            sizes = grouped.size().to_dict()
-            means = grouped.mean()
-            for group, mean in means.items():
-                if int(sizes.get(group, 0)) == 0:
-                    continue
-                values[(dimension, str(group))] = float(mean)
-
-        # An error metric's reference is the best-served group, so every gap is
-        # >= 0 and a positive number is unambiguously worse.
-        reference = min(values.values()) if values else 0.0
-        rows.extend(_rows_from_values(values, reference, metric))
+        taka = people[f"_error_{flow}"]
+        # Every person counts once, however much money they move.
+        scored = people.assign(_top=100.0 * taka / people["_moved"], _base=1.0)
+        found = _group_rows(scored, metric, min_users, best_group=True)
+        for row in found:
+            inside = people[row["dimension"]].astype(str).eq(row["group"])
+            row["error_bdt"] = round(float(taka[inside].mean()), 2)
+        rows.extend(found)
         summary[flow] = {
-            "best_mae_bdt": round(float(reference), 2),
-            "worst_mae_bdt": round(float(max(values.values())), 2) if values else 0.0,
-            "groups_scored": len(values),
+            "best_share_pct": round(min((row["value"] for row in found), default=0.0), 2),
+            "worst_share_pct": round(max((row["value"] for row in found), default=0.0), 2),
+            "groups_scored": len(found),
         }
+    if not rows:
+        return [], excluded, {"status": "unavailable", "reason": "no group large enough"}
     return rows, excluded, summary
 
 
@@ -269,12 +261,12 @@ def _anomaly_gaps(
     artifact_dir: str | Path,
     min_users: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """How often the forest flags each group's payments, vs the cohort rate.
+    """How often the model flags each group's payments, vs the cohort rate.
 
     Parity, not accuracy: a high flag rate is not automatically unfair, so the
     reference is the cohort rate and only the absolute gap is held to the target.
-    The *ground-truth* rate is reported next to it so a genuine difference in
-    injected anomalies is visible rather than mistaken for model bias.
+    Each row carries ``actual_pct``, the share that truly was unusual, so a genuine
+    difference between groups is not mistaken for model bias.
     """
     if transactions is None or transactions.empty or group_frame.empty:
         return [], [], {"status": "unavailable", "reason": "no transactions"}
@@ -299,27 +291,19 @@ def _anomaly_gaps(
         frame["_labelled"] = 0
     merged = frame.merge(group_frame, on="user_id", how="left")
 
-    rows: list[dict[str, Any]] = []
     population_flag = float(merged["_flagged"].mean() * 100.0)
     population_label = float(merged["_labelled"].mean() * 100.0)
-    for column, metric, reference in (
-        ("_flagged", "anomaly_flag_rate_pct", population_flag),
-        ("_labelled", "anomaly_label_rate_pct", population_label),
-    ):
-        values: dict[tuple[str, str], float] = {}
-        for dimension in DIMENSIONS:
-            if dimension not in merged.columns:
-                continue
-            for group, part in merged.groupby(dimension):
-                # The filter is on **users**, not on transactions, to match the
-                # other two families. A group of three heavy spenders produces
-                # hundreds of rows and would clear a row-count filter, but it is
-                # still three people -- and mixing denominators would let a group
-                # be scored here and excluded by the MAE family at the same time.
-                if int(part["user_id"].nunique()) < min_users:
-                    continue
-                values[(dimension, str(group))] = float(part[column].mean() * 100.0)
-        rows.extend(_rows_from_values(values, reference, metric))
+    people = (
+        merged.groupby("user_id")
+        .agg(_top=("_flagged", "sum"), _base=("_flagged", "size"))
+        .reset_index()
+        .merge(group_frame, on="user_id", how="left")
+    )
+    people["_top"] *= 100.0
+    rows = _group_rows(people, "anomaly_flag_rate_pct", min_users, best_group=False)
+    for row in rows:
+        inside = merged[row["dimension"]].astype(str).eq(row["group"])
+        row["actual_pct"] = round(float(merged.loc[inside, "_labelled"].mean() * 100.0), 4)
 
     excluded = _small_groups(merged, min_users)
     return rows, excluded, {
@@ -361,17 +345,9 @@ def _band_gaps(
 
     rows: list[dict[str, Any]] = []
     for band in BANDS:
-        merged["_in_band"] = (merged["band"] == band).astype(int)
-        population = float(merged["_in_band"].mean() * 100.0)
-        values: dict[tuple[str, str], float] = {}
-        for dimension in DIMENSIONS:
-            if dimension not in merged.columns:
-                continue
-            for group, part in merged.groupby(dimension):
-                if int(part["user_id"].nunique()) < min_users:
-                    continue
-                values[(dimension, str(group))] = float(part["_in_band"].mean() * 100.0)
-        rows.extend({**row, "band": band} for row in _rows_from_values(values, population, "band_share_pct"))
+        shares = merged.assign(_top=merged["band"].eq(band) * 100.0, _base=1.0)
+        found = _group_rows(shares, "band_share_pct", min_users, best_group=False)
+        rows.extend({**row, "band": band} for row in found)
 
     return rows, _small_groups(merged, min_users), {
         "users_scored": int(len(merged)),
@@ -438,7 +414,7 @@ def evaluate(
     excluded.extend(mae_excluded)
     families["forecast_mae"] = {
         "metrics": list(FLOW_MEASURES.values()),
-        "reference": "best-scored group (lower MAE is better)",
+        "reference": "best-served group in the same dimension (lower error is better)",
         "worst_relative_gap_pct": _worst(mae_rows, list(FLOW_MEASURES.values())),
         "target_met": _family_met(mae_rows, list(FLOW_MEASURES.values())),
         **mae_summary,
@@ -450,7 +426,7 @@ def evaluate(
     rows.extend(flag_rows)
     excluded.extend(flag_excluded)
     families["anomaly_flag_rate"] = {
-        "metrics": ["anomaly_flag_rate_pct", "anomaly_label_rate_pct"],
+        "metrics": ["anomaly_flag_rate_pct"],
         "reference": "cohort rate (parity, not accuracy)",
         "worst_relative_gap_pct": _worst(flag_rows, ["anomaly_flag_rate_pct"]),
         "target_met": _family_met(flag_rows, ["anomaly_flag_rate_pct"]),
@@ -474,10 +450,12 @@ def evaluate(
     scored = [row for row in rows if not row.get("exceeds_target")]
     return {
         "target_relative_gap_pct": TARGET_RELATIVE_GAP_PCT,
+        "users": _people_scored(splits),
         "min_users_per_group": int(min_users),
         "dimensions": list(DIMENSIONS),
         "n_rows": int(len(rows)),
         "n_exceeding_target": int(len(rows) - len(scored)),
+        "n_beyond_chance": sum(1 for row in rows if row["exceeds_target"] and row["beyond_chance"]),
         "target_met": bool(rows and not [row for row in rows if row["exceeds_target"]]),
         "rows": rows,
         "by_family": families,
@@ -485,12 +463,18 @@ def evaluate(
         "caveats": [
             "All numbers come from the synthetic ledger, so this measures the "
             "pipeline's behaviour across groups, not a real population.",
+            "beyond_chance compares a gap with the gaps the same people show when "
+            "their group labels are shuffled; it does not change the verdict.",
             "persona / district / income_band are reporting slices only and are "
             "never model inputs.",
             "Groups below min_users_per_group are excluded and listed in "
             "excluded_groups rather than scored on too few users.",
         ],
     }
+
+
+def _people_scored(splits: Optional[pd.DataFrame]) -> int:
+    return 0 if splits is None or splits.empty else int(splits["split"].eq("test").sum())
 
 
 def _dedupe_exclusions(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:

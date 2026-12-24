@@ -3,7 +3,7 @@
 Reads the trained artifacts from ``train_all.py`` (forecast + signal) and adds
 what it does not cover:
 
-1. anomaly IsolationForest train + evaluate (model vs fixed rule, test users)
+1. unusual-payment model train + evaluate (model vs fixed rule, test users)
 2. fairness gaps: forecast net-MAE by persona/income, anomaly flag-rate and
    signal-band gaps by persona/district/income_band (<=15% relative = pass)
 3. fee-savings simulation from the documented 1.85% rate (measured volumes x
@@ -58,13 +58,13 @@ def main() -> int:
     cfg = generator.load_config()
     tx = user_features.load_transactions(db)
     splits = split_module.load_splits(db)
-    out: dict = {"db": str(db)}
+    out: dict = {"db": Path(db).name}
 
     # --- 1. anomaly: train (train users) + evaluate (test users) ---
     feats = anomaly.build_features(tx)
     labels = _anomaly_labels(db)
     anomaly.train(feats, splits, cfg, artifact_dir=str(ARTIFACTS), anomaly_labels=labels)
-    out["anomaly"] = anomaly.evaluate(feats, tx, labels, splits, cfg, artifact_dir=str(ARTIFACTS))
+    out["anomaly"] = anomaly.evaluate(feats, tx, labels, splits, artifact_dir=str(ARTIFACTS))
 
     # --- 2a. forecast fairness: net MAE by persona + income_band ---
     frame = dataset.make_frame(db)
@@ -95,26 +95,23 @@ def _anomaly_labels(db) -> pd.DataFrame:
 
 
 def _forecast_gaps(featured, daily, splits, tx) -> dict:
-    """Per-group net MAE via the tested evaluate() on group-filtered splits."""
+    """Per-group net MAE of the 14-day totals, from one scoring of every test user."""
+    joined, _ = evaluate.scored_cells(featured, daily, splits, ARTIFACTS)
     users = tx[["user_id", "persona", "income_band"]].drop_duplicates()
     result: dict = {}
     for dim in ("persona", "income_band"):
         per_group: dict = {}
         for name, grp in users.groupby(dim):
-            g_test = splits.merge(grp[["user_id"]], on="user_id", how="inner")
-            g_test = g_test.loc[g_test["split"].eq("test")]
-            if g_test["user_id"].nunique() < 3:
+            rows = joined.loc[joined["user_id"].isin(grp["user_id"])]
+            if rows["user_id"].nunique() < 3:
                 continue
-            try:
-                ev = evaluate.evaluate(featured, daily, g_test, ARTIFACTS)
-                per_group[str(name)] = {
-                    "mae_net": ev["net"]["model"]["mae"],
-                    "improvement_vs_best_pct": ev["improvement_vs_best_pct"]["net"],
-                    "test_users": ev["test_users"],
-                }
-            except Exception as exc:
-                per_group[str(name)] = {"error": str(exc)[:100]}
-        maes = [v["mae_net"] for v in per_group.values() if "mae_net" in v]
+            net = evaluate.cumulative_scores(rows)["net"]
+            per_group[str(name)] = {
+                "mae_net": net["model"]["mae"],
+                "improvement_vs_best_pct": net["improvement_over_best_pct"],
+                "test_users": int(rows["user_id"].nunique()),
+            }
+        maes = [v["mae_net"] for v in per_group.values()]
         result[dim] = {
             "groups": per_group,
             "max_relative_gap_pct": pct_gap(maes),
@@ -158,14 +155,11 @@ def _signal_gaps(db, splits) -> dict:
     test = users.loc[users["split"].eq("test")].copy()
     if test.empty:
         return {"note": "no test users"}
-    loaded = signal.load(str(ARTIFACTS))
-    if loaded is None:
+    bands = signal.predict_bands(test, str(ARTIFACTS))
+    if bands is None:
         test["band"] = test.apply(lambda r: signal.rule_band(signal.feature_mapping(r.to_dict()))[0], axis=1)
     else:
-        model, scaler = loaded
-        mat = signal.build_matrix(test)
-        proba = model.predict_proba(scaler.transform(mat))[:, 1]
-        test["band"] = [signal.band_for(p) for p in proba]
+        test["band"] = bands["band"].to_numpy()
     result: dict = {}
     for dim in ("persona", "district", "income_band"):
         shares = {str(n): round(float((g["band"] == "Strong").mean()), 4) for n, g in test.groupby(dim)}

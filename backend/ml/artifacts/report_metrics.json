@@ -1,180 +1,212 @@
 {
-  "db": "/home/dipta-das/DIU_AI_Hackathon/Ai_dev_project/AI_DEV_FEST/backend/data/shonchoy.db",
+  "db": "shonchoy.db",
   "anomaly": {
-    "model_name": "isolation_forest_behavior",
+    "model_name": "payment_rarity",
     "baseline_name": "fixed_threshold",
     "n_test_transactions": 27606,
     "n_anomalies": 793,
     "by_type": {
       "rapid_repeat": {
         "count": 372,
-        "model_recall": 6.99,
+        "model_recall": 65.32,
         "baseline_recall": 6.99
       },
       "unusual_time": {
         "count": 167,
-        "model_recall": 69.46,
+        "model_recall": 100.0,
         "baseline_recall": 4.79
       },
       "unusually_large": {
         "count": 254,
-        "model_recall": 7.87,
+        "model_recall": 51.97,
         "baseline_recall": 39.37
       }
     },
-    "contamination": 0.02,
+    "threshold": 2.1153376632387295,
+    "threshold_source": "selected_on_val_f1",
+    "threshold_objective": "f1",
     "model": {
-      "precision": 34.76,
-      "recall": 20.43,
-      "f1": 25.73,
-      "auc": 0.8416
+      "precision": 81.75,
+      "recall": 68.35,
+      "f1": 74.45,
+      "auc": 0.878,
+      "pr_auc": 0.6779,
+      "false_positive_rate": 0.00451
     },
     "baseline": {
       "precision": 7.85,
       "recall": 16.9,
       "f1": 10.72,
       "auc": 0.6122,
+      "pr_auc": 0.0564,
+      "false_positive_rate": 0.0587,
       "threshold_bdt": 2487.4
     },
-    "improvement_recall_pct": 20.89,
-    "improvement_f1_pct": 140.02,
-    "improvement_auc_pct": 37.47
+    "payments_only": {
+      "model": {
+        "precision": 77.87,
+        "recall": 66.33,
+        "f1": 71.64,
+        "auc": 0.8683,
+        "pr_auc": 0.644,
+        "false_positive_rate": 0.00544
+      },
+      "baseline": {
+        "precision": 7.26,
+        "recall": 10.44,
+        "f1": 8.56,
+        "auc": 0.6265,
+        "pr_auc": 0.0552,
+        "false_positive_rate": 0.03844
+      }
+    },
+    "without_hour_signal": {
+      "precision": 80.13,
+      "recall": 47.29,
+      "f1": 59.48,
+      "auc": 0.7721,
+      "pr_auc": 0.4799,
+      "false_positive_rate": 0.00347
+    },
+    "improvement_recall_pct": 304.44,
+    "improvement_f1_pct": 594.5,
+    "improvement_auc_pct": 43.42
   },
   "fairness_forecast": {
     "persona": {
       "groups": {
         "daily_wage": {
-          "mae_net": 2170.84,
-          "improvement_vs_best_pct": 63.2,
+          "mae_net": 2156.36,
+          "improvement_vs_best_pct": 62.6,
           "test_users": 16
         },
         "gig_rider": {
-          "mae_net": 2106.25,
-          "improvement_vs_best_pct": 51.9,
+          "mae_net": 2184.73,
+          "improvement_vs_best_pct": 54.7,
           "test_users": 9
         },
         "remittance_receiver": {
-          "mae_net": 7371.68,
-          "improvement_vs_best_pct": 77.0,
+          "mae_net": 5784.67,
+          "improvement_vs_best_pct": 82.5,
           "test_users": 4
         },
         "salaried": {
-          "mae_net": 4305.27,
-          "improvement_vs_best_pct": 86.0,
+          "mae_net": 3441.96,
+          "improvement_vs_best_pct": 88.2,
           "test_users": 19
         },
         "shopkeeper": {
-          "mae_net": 3859.88,
-          "improvement_vs_best_pct": 60.3,
+          "mae_net": 3664.84,
+          "improvement_vs_best_pct": 61.8,
           "test_users": 23
         },
         "student": {
-          "mae_net": 1346.28,
-          "improvement_vs_best_pct": 82.8,
+          "mae_net": 1337.97,
+          "improvement_vs_best_pct": 84.5,
           "test_users": 4
         }
       },
-      "max_relative_gap_pct": 447.56,
-      "max_absolute_gap_bdt": 6025.4
+      "max_relative_gap_pct": 332.35,
+      "max_absolute_gap_bdt": 4446.7
     },
     "income_band": {
       "groups": {
         "high": {
-          "mae_net": 4279.59,
-          "improvement_vs_best_pct": 70.1,
+          "mae_net": 3865.79,
+          "improvement_vs_best_pct": 73.9,
           "test_users": 14
         },
         "low": {
-          "mae_net": 2430.13,
-          "improvement_vs_best_pct": 76.0,
+          "mae_net": 2300.08,
+          "improvement_vs_best_pct": 80.1,
           "test_users": 31
         },
         "mid": {
-          "mae_net": 4066.89,
-          "improvement_vs_best_pct": 75.4,
+          "mae_net": 3564.0,
+          "improvement_vs_best_pct": 79.0,
           "test_users": 30
         }
       },
-      "max_relative_gap_pct": 76.11,
-      "max_absolute_gap_bdt": 1849.46
+      "max_relative_gap_pct": 68.07,
+      "max_absolute_gap_bdt": 1565.71
     }
   },
   "fairness_anomaly": {
     "persona": {
       "flag_rate": {
-        "daily_wage": 0.0098,
-        "gig_rider": 0.029,
-        "remittance_receiver": 0.0421,
-        "salaried": 0.0275,
-        "shopkeeper": 0.0077,
-        "student": 0.0424
+        "daily_wage": 0.0243,
+        "gig_rider": 0.0294,
+        "remittance_receiver": 0.0235,
+        "salaried": 0.0245,
+        "shopkeeper": 0.022,
+        "student": 0.0261
       },
-      "max_relative_gap_pct": 450.65,
-      "max_absolute_gap_pp": 3.47
+      "max_relative_gap_pct": 33.64,
+      "max_absolute_gap_pp": 0.74
     },
     "district": {
       "flag_rate": {
-        "Barishal": 0.0184,
-        "Chattogram": 0.0166,
-        "Cox's Bazar": 0.0024,
-        "Cumilla": 0.0106,
-        "Dhaka": 0.0233,
-        "Khulna": 0.0173,
-        "Mymensingh": 0.0167,
-        "Rajshahi": 0.0171,
-        "Rangpur": 0.0088,
-        "Sylhet": 0.0192
+        "Barishal": 0.0285,
+        "Chattogram": 0.0169,
+        "Cox's Bazar": 0.0227,
+        "Cumilla": 0.0257,
+        "Dhaka": 0.0258,
+        "Khulna": 0.0245,
+        "Mymensingh": 0.0244,
+        "Rajshahi": 0.0253,
+        "Rangpur": 0.0215,
+        "Sylhet": 0.0262
       },
-      "max_relative_gap_pct": 870.83,
-      "max_absolute_gap_pp": 2.09
+      "max_relative_gap_pct": 68.64,
+      "max_absolute_gap_pp": 1.16
     },
     "income_band": {
       "flag_rate": {
-        "high": 0.0133,
-        "low": 0.0167,
-        "mid": 0.0189
+        "high": 0.0241,
+        "low": 0.0219,
+        "mid": 0.0262
       },
-      "max_relative_gap_pct": 42.11,
-      "max_absolute_gap_pp": 0.56
+      "max_relative_gap_pct": 19.63,
+      "max_absolute_gap_pp": 0.43
     }
   },
   "fairness_signal": {
     "persona": {
       "strong_share": {
-        "daily_wage": 0.4375,
+        "daily_wage": 0.3125,
         "gig_rider": 0.2222,
         "remittance_receiver": 0.0,
-        "salaried": 0.0526,
+        "salaried": 0.2632,
         "shopkeeper": 0.4348,
-        "student": 0.0
+        "student": 0.25
       },
       "max_relative_gap_pct": null,
-      "max_absolute_gap_pp": 43.75
+      "max_absolute_gap_pp": 43.48
     },
     "district": {
       "strong_share": {
-        "Barishal": 0.2,
-        "Chattogram": 0.1111,
+        "Barishal": 0.0,
+        "Chattogram": 0.2222,
         "Cox's Bazar": 1.0,
-        "Cumilla": 0.5,
-        "Dhaka": 0.1905,
+        "Cumilla": 0.75,
+        "Dhaka": 0.2381,
         "Khulna": 0.5,
         "Mymensingh": 0.5,
         "Rajshahi": 0.25,
         "Rangpur": 0.4,
-        "Sylhet": 0.1
+        "Sylhet": 0.2
       },
-      "max_relative_gap_pct": 900.0,
-      "max_absolute_gap_pp": 90.0
+      "max_relative_gap_pct": null,
+      "max_absolute_gap_pp": 100.0
     },
     "income_band": {
       "strong_share": {
         "high": 0.5,
-        "low": 0.1935,
-        "mid": 0.2333
+        "low": 0.2581,
+        "mid": 0.2667
       },
-      "max_relative_gap_pct": 158.4,
-      "max_absolute_gap_pp": 30.65
+      "max_relative_gap_pct": 93.72,
+      "max_absolute_gap_pp": 24.19
     },
     "test_users": 75
   },

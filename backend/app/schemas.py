@@ -472,6 +472,12 @@ class FairnessRow(BaseModel):
     )
     value: float
     relative_gap_pct: float
+    beyond_chance: bool = Field(
+        default=True, description="Larger than 95% of the gaps found when group labels are shuffled"
+    )
+    error_bdt: Optional[float] = Field(
+        default=None, description="The same forecast error in taka, for the error_share rows"
+    )
 
 
 class FairnessSummary(BaseModel):
@@ -481,7 +487,9 @@ class FairnessSummary(BaseModel):
     target_met: bool
     rows: int
     rows_outside_target: int
+    rows_beyond_chance: int
     worst_gap_pct: float
+    users: Optional[int] = None
     min_users_per_group: Optional[int] = None
     excluded_groups: int = 0
 

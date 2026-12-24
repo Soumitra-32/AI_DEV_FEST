@@ -116,7 +116,7 @@ def _anomaly_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str, 
     rows: list[dict[str, Any]] = []
     for metric in ("precision", "recall", "f1"):
         row = _metric(
-            str(block.get("model_name") or "isolation_forest_behavior"),
+            str(block.get("model_name") or "payment_rarity"),
             metric,
             model.get(metric),
             baseline_name=block.get("baseline_name"),
@@ -129,7 +129,7 @@ def _anomaly_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str, 
     # point, so it is reported as a plain row with no rule comparator: a single
     # absolute cutoff has no meaningful AUC to be compared against.
     row = _metric(
-        str(block.get("model_name") or "isolation_forest_behavior"),
+        str(block.get("model_name") or "payment_rarity"),
         "auc",
         model.get("auc"),
         baseline_name=block.get("baseline_name"),
@@ -211,6 +211,8 @@ def _fairness_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str,
                 "band": item.get("band"),
                 "value": value,
                 "relative_gap_pct": gap,
+                "beyond_chance": bool(item.get("beyond_chance", True)),
+                "error_bdt": _as_float(item.get("error_bdt")),
             }
         )
     if rows:
@@ -219,7 +221,8 @@ def _fairness_rows(block: Mapping[str, Any], notes: list[str]) -> list[dict[str,
         notes.append(
             f"fairness: {len(rows)} group rows scored against a "
             f"{target}% relative-gap target; {'target met' if met else 'target NOT met'}"
-            f" ({block.get('n_exceeding_target')} rows outside it)."
+            f" ({block.get('n_exceeding_target')} rows outside it, "
+            f"{block.get('n_beyond_chance')} of them more than chance)."
         )
     excluded = block.get("excluded_groups") or []
     if excluded:
@@ -248,7 +251,9 @@ def _fairness_summary(block: Mapping[str, Any]) -> Optional[dict[str, Any]]:
         "target_met": bool(block.get("target_met")),
         "rows": len(gaps),
         "rows_outside_target": sum(1 for gap in gaps if gap > target),
+        "rows_beyond_chance": int(block.get("n_beyond_chance", block.get("n_exceeding_target")) or 0),
         "worst_gap_pct": max(gaps),
+        "users": block.get("users"),
         "min_users_per_group": block.get("min_users_per_group"),
         "excluded_groups": len(block.get("excluded_groups") or []),
     }

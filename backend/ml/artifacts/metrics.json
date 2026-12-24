@@ -1,179 +1,178 @@
 {
   "horizon_days": 14,
-  "n_cells": 109914,
-  "n_windows": 7851,
+  "n_cells": 145950,
+  "n_windows": 10425,
   "test_users": 75,
   "inflow": {
     "unit": "window_total_bdt",
     "model": {
-      "mae": 2447.13,
-      "rmse": 5433.92
+      "mae": 2028.97,
+      "rmse": 4767.53
     },
     "seasonal_naive": {
-      "mae": 13970.11,
-      "rmse": 50775.02,
-      "improvement_pct": 82.5
+      "mae": 15243.86,
+      "rmse": 52536.12,
+      "improvement_pct": 86.7
     },
     "trailing_average": {
-      "mae": 9878.65,
-      "rmse": 21755.49,
-      "improvement_pct": 75.2
+      "mae": 11083.37,
+      "rmse": 22416.41,
+      "improvement_pct": 81.7
     },
-    "improvement_over_best_pct": 75.2
+    "improvement_over_best_pct": 81.7
   },
   "outflow": {
     "unit": "window_total_bdt",
     "model": {
-      "mae": 2728.45,
-      "rmse": 3863.27
+      "mae": 2503.44,
+      "rmse": 3640.9
     },
     "seasonal_naive": {
-      "mae": 12252.64,
-      "rmse": 22166.17,
-      "improvement_pct": 77.7
+      "mae": 11468.8,
+      "rmse": 21487.39,
+      "improvement_pct": 78.2
     },
     "trailing_average": {
-      "mae": 6378.28,
-      "rmse": 9193.5,
-      "improvement_pct": 57.2
+      "mae": 6108.47,
+      "rmse": 9024.49,
+      "improvement_pct": 59.0
     },
-    "improvement_over_best_pct": 57.2
+    "improvement_over_best_pct": 59.0
   },
   "net": {
     "unit": "window_total_bdt",
     "model": {
-      "mae": 3427.01,
-      "rmse": 6360.71
+      "mae": 3097.91,
+      "rmse": 5747.65
     },
     "seasonal_naive": {
-      "mae": 20875.83,
-      "rmse": 54733.26,
-      "improvement_pct": 83.6
+      "mae": 21421.81,
+      "rmse": 56050.49,
+      "improvement_pct": 85.5
     },
     "trailing_average": {
-      "mae": 13418.24,
-      "rmse": 23152.05,
-      "improvement_pct": 74.5
+      "mae": 14333.65,
+      "rmse": 23823.98,
+      "improvement_pct": 78.4
     },
-    "improvement_over_best_pct": 74.5
+    "improvement_over_best_pct": 78.4
   },
-  "net_source": "model",
   "day_level": {
     "inflow": {
       "unit": "mean_daily_bdt",
       "model": {
-        "mae": 767.22,
-        "rmse": 3148.53
+        "mae": 497.88,
+        "rmse": 2234.8
       },
       "seasonal_naive": {
-        "mae": 1122.56,
-        "rmse": 4693.57,
-        "improvement_pct": 31.7
+        "mae": 1190.48,
+        "rmse": 4909.69,
+        "improvement_pct": 58.2
       },
       "trailing_average": {
-        "mae": 1014.72,
-        "rmse": 3360.18,
-        "improvement_pct": 24.4
+        "mae": 1096.31,
+        "rmse": 3547.81,
+        "improvement_pct": 54.6
       },
-      "improvement_over_best_pct": 24.4
+      "improvement_over_best_pct": 54.6
     },
     "outflow": {
       "unit": "mean_daily_bdt",
       "model": {
-        "mae": 872.27,
-        "rmse": 1596.36
+        "mae": 792.52,
+        "rmse": 1469.81
       },
       "seasonal_naive": {
-        "mae": 1076.88,
-        "rmse": 2185.28,
-        "improvement_pct": 19.0
+        "mae": 1020.03,
+        "rmse": 2103.35,
+        "improvement_pct": 22.3
       },
       "trailing_average": {
-        "mae": 893.48,
-        "rmse": 1643.12,
-        "improvement_pct": 2.4
+        "mae": 849.75,
+        "rmse": 1576.05,
+        "improvement_pct": 6.7
       },
-      "improvement_over_best_pct": 2.4
+      "improvement_over_best_pct": 6.7
     },
     "net": {
       "unit": "mean_daily_bdt",
       "model": {
-        "mae": 1399.45,
-        "rmse": 3387.52
+        "mae": 1091.43,
+        "rmse": 2676.59
       },
       "seasonal_naive": {
-        "mae": 1939.12,
-        "rmse": 5134.95,
-        "improvement_pct": 27.8
+        "mae": 1976.93,
+        "rmse": 5289.19,
+        "improvement_pct": 44.8
       },
       "trailing_average": {
-        "mae": 1583.33,
-        "rmse": 3717.28,
-        "improvement_pct": 11.6
+        "mae": 1623.45,
+        "rmse": 3852.6,
+        "improvement_pct": 32.8
       },
-      "improvement_over_best_pct": 11.6
+      "improvement_over_best_pct": 32.8
     }
   },
   "cumulative": {
     "inflow": {
       "unit": "window_total_bdt",
       "model": {
-        "mae": 2447.13,
-        "rmse": 5433.92
+        "mae": 2028.97,
+        "rmse": 4767.53
       },
       "seasonal_naive": {
-        "mae": 13970.11,
-        "rmse": 50775.02,
-        "improvement_pct": 82.5
+        "mae": 15243.86,
+        "rmse": 52536.12,
+        "improvement_pct": 86.7
       },
       "trailing_average": {
-        "mae": 9878.65,
-        "rmse": 21755.49,
-        "improvement_pct": 75.2
+        "mae": 11083.37,
+        "rmse": 22416.41,
+        "improvement_pct": 81.7
       },
-      "improvement_over_best_pct": 75.2
+      "improvement_over_best_pct": 81.7
     },
     "outflow": {
       "unit": "window_total_bdt",
       "model": {
-        "mae": 2728.45,
-        "rmse": 3863.27
+        "mae": 2503.44,
+        "rmse": 3640.9
       },
       "seasonal_naive": {
-        "mae": 12252.64,
-        "rmse": 22166.17,
-        "improvement_pct": 77.7
+        "mae": 11468.8,
+        "rmse": 21487.39,
+        "improvement_pct": 78.2
       },
       "trailing_average": {
-        "mae": 6378.28,
-        "rmse": 9193.5,
-        "improvement_pct": 57.2
+        "mae": 6108.47,
+        "rmse": 9024.49,
+        "improvement_pct": 59.0
       },
-      "improvement_over_best_pct": 57.2
+      "improvement_over_best_pct": 59.0
     },
     "net": {
       "unit": "window_total_bdt",
       "model": {
-        "mae": 3427.01,
-        "rmse": 6360.71
+        "mae": 3097.91,
+        "rmse": 5747.65
       },
       "seasonal_naive": {
-        "mae": 20875.83,
-        "rmse": 54733.26,
-        "improvement_pct": 83.6
+        "mae": 21421.81,
+        "rmse": 56050.49,
+        "improvement_pct": 85.5
       },
       "trailing_average": {
-        "mae": 13418.24,
-        "rmse": 23152.05,
-        "improvement_pct": 74.5
+        "mae": 14333.65,
+        "rmse": 23823.98,
+        "improvement_pct": 78.4
       },
-      "improvement_over_best_pct": 74.5
+      "improvement_over_best_pct": 78.4
     }
   },
   "improvement_vs_best_pct": {
-    "inflow": 75.2,
-    "outflow": 57.2,
-    "net": 74.5
+    "inflow": 81.7,
+    "outflow": 59.0,
+    "net": 78.4
   },
   "target_improvement_pct": 15.0,
   "target_met": true,
@@ -266,71 +265,25 @@
       "note": "The app's planner is asked at each month end with enough history and checked against the next two months; the naive planner uses the average month and no buffer. Nobody in the simulated data was trying to save, so this shows whether the money was there, not whether a plan helps someone save."
     },
     "request_logs": {
-      "status": "ok",
-      "requests": 756,
-      "error_rate_pct": 17.99,
-      "avg_duration_ms": 557.4,
-      "by_path": [
-        {
-          "path": "/chat-explain",
-          "requests": 320
-        },
-        {
-          "path": "/parse-goal",
-          "requests": 123
-        },
-        {
-          "path": "/credit-readiness",
-          "requests": 121
-        },
-        {
-          "path": "/me",
-          "requests": 69
-        },
-        {
-          "path": "/health",
-          "requests": 57
-        },
-        {
-          "path": "/openapi.json",
-          "requests": 23
-        },
-        {
-          "path": "/v1/models",
-          "requests": 14
-        },
-        {
-          "path": "/metrics",
-          "requests": 13
-        },
-        {
-          "path": "/signal",
-          "requests": 11
-        },
-        {
-          "path": "/forecast",
-          "requests": 2
-        }
-      ],
-      "note": "Request logs carry method, path, status and latency only \u2014 the query string, headers, body and user are never logged."
+      "status": "unavailable",
+      "reason": "no request log yet"
     }
   },
   "val": {
-    "mae_inflow": 170.79,
-    "mae_outflow": 194.82,
-    "mae_net": 246.4
+    "mae_inflow": 135.56,
+    "mae_outflow": 177.05
   },
   "forecast_range": {
     "target_coverage_pct": 80.0,
     "target_floor_held_pct": 90.0,
-    "floor_held_pct": 89.4,
+    "floor_held_pct": 90.0,
     "test_users": 75,
     "windows": 3525,
     "model": {
-      "coverage_pct": 80.6,
-      "coverage_last_day_pct": 81.5,
-      "median_width_last_day_bdt": 9711.0,
-      "interval_score": 6.329
+      "coverage_pct": 80.2,
+      "coverage_last_day_pct": 81.4,
+      "median_width_last_day_bdt": 9460.0,
+      "interval_score": 6.259
     },
     "constant_width": {
       "coverage_pct": 80.4,
@@ -340,41 +293,37 @@
     }
   },
   "anomaly": {
-    "model_name": "isolation_forest_behavior",
+    "model_name": "payment_rarity",
     "baseline_name": "fixed_threshold",
     "n_test_transactions": 27606,
     "n_anomalies": 793,
     "by_type": {
       "rapid_repeat": {
         "count": 372,
-        "model_recall": 61.56,
+        "model_recall": 65.32,
         "baseline_recall": 6.99
       },
       "unusual_time": {
         "count": 167,
-        "model_recall": 95.21,
+        "model_recall": 100.0,
         "baseline_recall": 4.79
       },
       "unusually_large": {
         "count": 254,
-        "model_recall": 20.47,
+        "model_recall": 51.97,
         "baseline_recall": 39.37
       }
     },
-    "contamination": 0.02,
-    "threshold": 0.5934,
+    "threshold": 2.1153376632387295,
     "threshold_source": "selected_on_val_f1",
     "threshold_objective": "f1",
     "model": {
-      "precision": 26.72,
-      "recall": 55.49,
-      "f1": 36.07,
-      "auc": 0.8392,
-      "pr_auc": 0.1914,
-      "false_positive_rate": 0.04502,
-      "false_negative_rate": 0.44515,
-      "true_positive_rate": 0.55485,
-      "specificity": 0.95498
+      "precision": 81.75,
+      "recall": 68.35,
+      "f1": 74.45,
+      "auc": 0.878,
+      "pr_auc": 0.6779,
+      "false_positive_rate": 0.00451
     },
     "baseline": {
       "precision": 7.85,
@@ -383,26 +332,40 @@
       "auc": 0.6122,
       "pr_auc": 0.0564,
       "false_positive_rate": 0.0587,
-      "false_negative_rate": 0.83102,
-      "true_positive_rate": 0.16898,
-      "specificity": 0.9413,
       "threshold_bdt": 2487.4
     },
-    "rule_encoding_ablation": {
-      "status": "ok",
-      "dropped_features": [
-        "is_off_hours",
-        "is_rapid_repeat"
-      ],
-      "auc_without_rule_encoding_features": 0.7533,
-      "note": "is_off_hours / is_rapid_repeat restate this dataset generator's own injection rules, so part of the headline AUC measures recovery of the generator rather than of user behaviour."
+    "payments_only": {
+      "model": {
+        "precision": 77.87,
+        "recall": 66.33,
+        "f1": 71.64,
+        "auc": 0.8683,
+        "pr_auc": 0.644,
+        "false_positive_rate": 0.00544
+      },
+      "baseline": {
+        "precision": 7.26,
+        "recall": 10.44,
+        "f1": 8.56,
+        "auc": 0.6265,
+        "pr_auc": 0.0552,
+        "false_positive_rate": 0.03844
+      }
     },
-    "improvement_recall_pct": 228.34,
-    "improvement_f1_pct": 236.47,
-    "improvement_auc_pct": 37.08
+    "without_hour_signal": {
+      "precision": 80.13,
+      "recall": 47.29,
+      "f1": 59.48,
+      "auc": 0.7721,
+      "pr_auc": 0.4799,
+      "false_positive_rate": 0.00347
+    },
+    "improvement_recall_pct": 304.44,
+    "improvement_f1_pct": 594.5,
+    "improvement_auc_pct": 43.42
   },
   "signal": {
-    "auc": 0.7864,
+    "auc": 0.8377,
     "baseline_auc": 0.6926,
     "baseline_feature": "fee_share_of_income",
     "baseline_name": "logistic_regression_on_fee_share_of_income",
@@ -412,145 +375,145 @@
       {
         "bin": "(-0.001, 0.2]",
         "n": 16,
-        "predicted": 0.1034,
-        "observed": 0.1875
+        "predicted": 0.0793,
+        "observed": 0.125
       },
       {
         "bin": "(0.2, 0.4]",
         "n": 22,
-        "predicted": 0.3236,
+        "predicted": 0.3097,
         "observed": 0.2273
       },
       {
         "bin": "(0.4, 0.6]",
-        "n": 20,
-        "predicted": 0.4661,
-        "observed": 0.55
+        "n": 18,
+        "predicted": 0.4935,
+        "observed": 0.5
       },
       {
         "bin": "(0.6, 0.8]",
-        "n": 11,
-        "predicted": 0.6915,
-        "observed": 0.8182
+        "n": 17,
+        "predicted": 0.702,
+        "observed": 0.8824
       },
       {
         "bin": "(0.8, 1.0]",
-        "n": 6,
-        "predicted": 0.8727,
-        "observed": 0.8333
+        "n": 2,
+        "predicted": 0.8856,
+        "observed": 1.0
       }
     ],
-    "brier_score": 0.1855,
-    "pr_auc": 0.7707,
+    "brier_score": 0.1672,
+    "pr_auc": 0.8237,
     "shap_importance": {
       "method": "exact_linear_decomposition",
-      "base_value": -0.4491,
+      "base_value": -0.4726,
       "rows": 75,
-      "total_mean_abs": 3.3881,
+      "total_mean_abs": 2.4872,
       "features": [
         {
-          "feature": "cash_out_share_of_outflow",
-          "mean_abs_contribution": 0.7051,
-          "mean_contribution": -0.0331,
+          "feature": "spend_mean_bdt",
+          "mean_abs_contribution": 0.5087,
+          "mean_contribution": -0.0572,
           "direction": "weakens",
           "rank": 1
         },
         {
-          "feature": "cash_out_volume_per_month_bdt",
-          "mean_abs_contribution": 0.5153,
-          "mean_contribution": 0.0141,
-          "direction": "improves",
+          "feature": "income_days_per_month",
+          "mean_abs_contribution": 0.4462,
+          "mean_contribution": -0.0972,
+          "direction": "weakens",
           "rank": 2
         },
         {
-          "feature": "spend_mean_bdt",
-          "mean_abs_contribution": 0.5082,
-          "mean_contribution": -0.0939,
+          "feature": "cash_out_share_of_outflow",
+          "mean_abs_contribution": 0.2995,
+          "mean_contribution": -0.0377,
           "direction": "weakens",
           "rank": 3
         },
         {
-          "feature": "income_mean_bdt",
-          "mean_abs_contribution": 0.3968,
-          "mean_contribution": -0.046,
-          "direction": "weakens",
+          "feature": "shortfall_days_per_month",
+          "mean_abs_contribution": 0.2197,
+          "mean_contribution": 0.0409,
+          "direction": "improves",
           "rank": 4
         },
         {
-          "feature": "income_cv",
-          "mean_abs_contribution": 0.3765,
-          "mean_contribution": 0.0568,
-          "direction": "improves",
+          "feature": "fee_share_of_income",
+          "mean_abs_contribution": 0.2019,
+          "mean_contribution": -0.0225,
+          "direction": "weakens",
           "rank": 5
         },
         {
-          "feature": "shortfall_days_per_month",
-          "mean_abs_contribution": 0.2333,
-          "mean_contribution": 0.0229,
+          "feature": "cash_out_count_per_month",
+          "mean_abs_contribution": 0.1413,
+          "mean_contribution": 0.0202,
           "direction": "improves",
           "rank": 6
         },
         {
-          "feature": "balance_volatility",
-          "mean_abs_contribution": 0.1321,
-          "mean_contribution": -0.002,
+          "feature": "income_mean_bdt",
+          "mean_abs_contribution": 0.1243,
+          "mean_contribution": -0.0043,
           "direction": "weakens",
           "rank": 7
         },
         {
-          "feature": "month_end_spend_ratio",
-          "mean_abs_contribution": 0.1266,
-          "mean_contribution": -0.0193,
-          "direction": "weakens",
+          "feature": "income_cv",
+          "mean_abs_contribution": 0.117,
+          "mean_contribution": 0.0164,
+          "direction": "improves",
           "rank": 8
         },
         {
-          "feature": "cash_out_count_per_month",
-          "mean_abs_contribution": 0.1154,
-          "mean_contribution": 0.0291,
+          "feature": "spend_cv",
+          "mean_abs_contribution": 0.1141,
+          "mean_contribution": 0.0046,
           "direction": "improves",
           "rank": 9
         },
         {
-          "feature": "income_days_per_month",
-          "mean_abs_contribution": 0.0985,
-          "mean_contribution": -0.0169,
+          "feature": "balance_volatility",
+          "mean_abs_contribution": 0.1099,
+          "mean_contribution": -0.001,
           "direction": "weakens",
           "rank": 10
         },
         {
           "feature": "balance_mean_bdt",
-          "mean_abs_contribution": 0.0935,
-          "mean_contribution": 0.0071,
-          "direction": "improves",
+          "mean_abs_contribution": 0.0801,
+          "mean_contribution": -0.001,
+          "direction": "weakens",
           "rank": 11
         },
         {
-          "feature": "spend_cv",
-          "mean_abs_contribution": 0.0708,
-          "mean_contribution": 0.0212,
-          "direction": "improves",
+          "feature": "cash_out_volume_per_month_bdt",
+          "mean_abs_contribution": 0.0694,
+          "mean_contribution": -0.0037,
+          "direction": "weakens",
           "rank": 12
         },
         {
-          "feature": "weekend_spend_ratio",
-          "mean_abs_contribution": 0.0076,
-          "mean_contribution": 0.002,
-          "direction": "improves",
+          "feature": "month_end_spend_ratio",
+          "mean_abs_contribution": 0.0244,
+          "mean_contribution": -0.002,
+          "direction": "weakens",
           "rank": 13
         },
         {
-          "feature": "balance_min_bdt",
-          "mean_abs_contribution": 0.0046,
-          "mean_contribution": 0.0016,
+          "feature": "weekend_spend_ratio",
+          "mean_abs_contribution": 0.0209,
+          "mean_contribution": 0.0034,
           "direction": "improves",
           "rank": 14
         },
         {
-          "feature": "fee_share_of_income",
-          "mean_abs_contribution": 0.0039,
-          "mean_contribution": -0.0,
-          "direction": "weakens",
+          "feature": "balance_min_bdt",
+          "mean_abs_contribution": 0.0098,
+          "mean_contribution": 0.0001,
+          "direction": "improves",
           "rank": 15
         }
       ]
@@ -558,727 +521,1405 @@
   },
   "fairness": {
     "target_relative_gap_pct": 15.0,
+    "users": 800,
     "min_users_per_group": 10,
     "dimensions": [
       "persona",
       "district",
       "income_band"
     ],
-    "n_rows": 72,
+    "n_rows": 133,
     "n_exceeding_target": 46,
+    "n_beyond_chance": 28,
     "target_met": false,
     "rows": [
       {
-        "dimension": "income_band",
-        "group": "mid",
-        "metric": "mae_net_bdt",
-        "value": 5296.8874,
-        "relative_gap_pct": 149.45,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "income_band",
-        "group": "mid",
-        "metric": "mae_inflow_bdt",
-        "value": 3883.5119,
-        "relative_gap_pct": 138.53,
-        "exceeds_target": true
-      },
-      {
         "dimension": "persona",
-        "group": "salaried",
-        "metric": "mae_net_bdt",
-        "value": 4936.3218,
-        "relative_gap_pct": 132.47,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "mae_outflow_bdt",
-        "value": 4122.7667,
-        "relative_gap_pct": 116.85,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "mae_net_bdt",
-        "value": 4347.6675,
-        "relative_gap_pct": 104.75,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Dhaka",
-        "metric": "mae_net_bdt",
-        "value": 4322.0239,
-        "relative_gap_pct": 103.54,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Sylhet",
-        "metric": "mae_net_bdt",
-        "value": 4299.5271,
-        "relative_gap_pct": 102.48,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "persona",
-        "group": "salaried",
-        "metric": "mae_inflow_bdt",
-        "value": 3254.4231,
-        "relative_gap_pct": 99.89,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Sylhet",
-        "metric": "mae_inflow_bdt",
-        "value": 3233.8591,
-        "relative_gap_pct": 98.63,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "persona",
-        "group": "salaried",
-        "metric": "band_share_pct",
-        "value": 5.2632,
-        "relative_gap_pct": -82.06,
+        "group": "student",
+        "metric": "error_share_net_pct",
+        "value": 40.9453,
+        "relative_gap_pct": 126.66,
         "exceeds_target": true,
-        "band": "Strong"
-      },
-      {
-        "dimension": "district",
-        "group": "Dhaka",
-        "metric": "mae_inflow_bdt",
-        "value": 2957.7052,
-        "relative_gap_pct": 81.67,
-        "exceeds_target": true
+        "beyond_chance": true,
+        "error_bdt": 1511.59
       },
       {
         "dimension": "persona",
-        "group": "shopkeeper",
-        "metric": "mae_net_bdt",
-        "value": 3669.1819,
-        "relative_gap_pct": 72.8,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "persona",
-        "group": "shopkeeper",
-        "metric": "mae_outflow_bdt",
-        "value": 3254.3897,
-        "relative_gap_pct": 71.18,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "band_share_pct",
-        "value": 50.0,
-        "relative_gap_pct": 70.45,
+        "group": "remittance_receiver",
+        "metric": "error_share_net_pct",
+        "value": 37.9235,
+        "relative_gap_pct": 109.93,
         "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 7265.21
+      },
+      {
+        "dimension": "persona",
+        "group": "student",
+        "metric": "error_share_outflow_pct",
+        "value": 32.1304,
+        "relative_gap_pct": 100.5,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 1170.99
+      },
+      {
+        "dimension": "persona",
+        "group": "remittance_receiver",
+        "metric": "error_share_inflow_pct",
+        "value": 23.3089,
+        "relative_gap_pct": 77.48,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 4496.94
+      },
+      {
+        "dimension": "persona",
+        "group": "remittance_receiver",
+        "metric": "band_share_pct",
+        "value": 52.1127,
+        "relative_gap_pct": 66.1,
+        "exceeds_target": true,
+        "beyond_chance": true,
         "band": "Strong"
       },
       {
         "dimension": "persona",
-        "group": "shopkeeper",
-        "metric": "mae_inflow_bdt",
-        "value": 2762.5236,
-        "relative_gap_pct": 69.68,
-        "exceeds_target": true
+        "group": "remittance_receiver",
+        "metric": "error_share_outflow_pct",
+        "value": 26.5946,
+        "relative_gap_pct": 65.96,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 4970.89
       },
       {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "mae_inflow_bdt",
-        "value": 2667.5756,
-        "relative_gap_pct": 63.85,
-        "exceeds_target": true
+        "dimension": "persona",
+        "group": "daily_wage",
+        "metric": "error_share_inflow_pct",
+        "value": 19.7529,
+        "relative_gap_pct": 50.4,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 1587.9
+      },
+      {
+        "dimension": "persona",
+        "group": "student",
+        "metric": "band_share_pct",
+        "value": 54.9451,
+        "relative_gap_pct": 45.07,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Building"
+      },
+      {
+        "dimension": "persona",
+        "group": "remittance_receiver",
+        "metric": "band_share_pct",
+        "value": 22.5352,
+        "relative_gap_pct": -40.5,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Building"
       },
       {
         "dimension": "district",
-        "group": "Sylhet",
+        "group": "Khulna",
         "metric": "band_share_pct",
-        "value": 50.0,
-        "relative_gap_pct": 63.04,
+        "value": 51.8519,
+        "relative_gap_pct": 36.9,
         "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Mymensingh",
+        "metric": "band_share_pct",
+        "value": 41.9355,
+        "relative_gap_pct": 33.66,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Strong"
+      },
+      {
+        "dimension": "persona",
+        "group": "student",
+        "metric": "error_share_inflow_pct",
+        "value": 17.4811,
+        "relative_gap_pct": 33.1,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 652.66
+      },
+      {
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "band_share_pct",
+        "value": 40.7143,
+        "relative_gap_pct": 32.4,
+        "exceeds_target": true,
+        "beyond_chance": true,
         "band": "Steady"
       },
       {
         "dimension": "persona",
-        "group": "shopkeeper",
+        "group": "student",
         "metric": "band_share_pct",
-        "value": 47.8261,
-        "relative_gap_pct": 63.04,
+        "value": 20.8791,
+        "relative_gap_pct": -32.1,
         "exceeds_target": true,
-        "band": "Strong"
-      },
-      {
-        "dimension": "persona",
-        "group": "shopkeeper",
-        "metric": "band_share_pct",
-        "value": 13.0435,
-        "relative_gap_pct": -57.47,
-        "exceeds_target": true,
+        "beyond_chance": true,
         "band": "Steady"
       },
       {
-        "dimension": "district",
-        "group": "Dhaka",
-        "metric": "mae_outflow_bdt",
-        "value": 2858.1756,
-        "relative_gap_pct": 50.34,
-        "exceeds_target": true
+        "dimension": "income_band",
+        "group": "high",
+        "metric": "band_share_pct",
+        "value": 41.358,
+        "relative_gap_pct": 31.82,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Strong"
       },
       {
         "dimension": "persona",
         "group": "daily_wage",
         "metric": "band_share_pct",
-        "value": 43.75,
-        "relative_gap_pct": 49.15,
+        "value": 22.0994,
+        "relative_gap_pct": -29.56,
         "exceeds_target": true,
+        "beyond_chance": true,
         "band": "Strong"
       },
       {
-        "dimension": "income_band",
-        "group": "mid",
-        "metric": "mae_outflow_bdt",
-        "value": 2771.0536,
-        "relative_gap_pct": 45.75,
-        "exceeds_target": true
+        "dimension": "district",
+        "group": "Khulna",
+        "metric": "band_share_pct",
+        "value": 22.2222,
+        "relative_gap_pct": -27.73,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Barishal",
+        "metric": "error_share_inflow_pct",
+        "value": 18.6625,
+        "relative_gap_pct": 26.98,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "error_bdt": 2525.11
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "band_share_pct",
+        "value": 39.6226,
+        "relative_gap_pct": 26.29,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "band": "Strong"
       },
       {
         "dimension": "persona",
         "group": "salaried",
-        "metric": "mae_outflow_bdt",
-        "value": 2623.0616,
-        "relative_gap_pct": 37.97,
-        "exceeds_target": true
+        "metric": "error_share_net_pct",
+        "value": 22.7325,
+        "relative_gap_pct": 25.84,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 3060.4
+      },
+      {
+        "dimension": "district",
+        "group": "Barishal",
+        "metric": "error_share_net_pct",
+        "value": 28.6779,
+        "relative_gap_pct": 25.7,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 3839.75
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "band_share_pct",
+        "value": 28.3019,
+        "relative_gap_pct": -25.28,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "income_band",
+        "group": "high",
+        "metric": "error_share_outflow_pct",
+        "value": 22.4951,
+        "relative_gap_pct": 24.66,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 3724.6
+      },
+      {
+        "dimension": "persona",
+        "group": "shopkeeper",
+        "metric": "band_share_pct",
+        "value": 39.1061,
+        "relative_gap_pct": 24.64,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Strong"
+      },
+      {
+        "dimension": "persona",
+        "group": "daily_wage",
+        "metric": "error_share_outflow_pct",
+        "value": 19.9634,
+        "relative_gap_pct": 24.58,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 1776.07
       },
       {
         "dimension": "persona",
         "group": "daily_wage",
         "metric": "band_share_pct",
-        "value": 25.0,
-        "relative_gap_pct": -37.5,
+        "value": 46.9613,
+        "relative_gap_pct": 23.99,
         "exceeds_target": true,
+        "beyond_chance": true,
         "band": "Building"
       },
       {
         "dimension": "persona",
-        "group": "salaried",
+        "group": "shopkeeper",
         "metric": "band_share_pct",
-        "value": 42.1053,
-        "relative_gap_pct": 37.3,
+        "value": 29.0503,
+        "relative_gap_pct": -23.3,
         "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "band_share_pct",
+        "value": 23.6364,
+        "relative_gap_pct": -23.13,
+        "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Steady"
       },
       {
-        "dimension": "district",
-        "group": "Rangpur",
-        "metric": "mae_outflow_bdt",
-        "value": 2599.1873,
-        "relative_gap_pct": 36.71,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Rangpur",
+        "dimension": "persona",
+        "group": "student",
         "metric": "band_share_pct",
-        "value": 40.0,
-        "relative_gap_pct": 36.36,
+        "value": 24.1758,
+        "relative_gap_pct": -22.95,
         "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Strong"
       },
       {
         "dimension": "district",
         "group": "Rangpur",
-        "metric": "mae_net_bdt",
-        "value": 2879.8553,
-        "relative_gap_pct": 35.62,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Sylhet",
-        "metric": "mae_outflow_bdt",
-        "value": 2564.1757,
-        "relative_gap_pct": 34.87,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Sylhet",
         "metric": "band_share_pct",
-        "value": 20.0,
-        "relative_gap_pct": -31.82,
+        "value": 38.0282,
+        "relative_gap_pct": 21.21,
         "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Strong"
       },
       {
         "dimension": "persona",
         "group": "salaried",
         "metric": "band_share_pct",
-        "value": 52.6316,
-        "relative_gap_pct": 31.58,
+        "value": 37.0968,
+        "relative_gap_pct": 20.64,
         "exceeds_target": true,
-        "band": "Building"
-      },
-      {
-        "dimension": "district",
-        "group": "Dhaka",
-        "metric": "band_share_pct",
-        "value": 52.381,
-        "relative_gap_pct": 30.95,
-        "exceeds_target": true,
-        "band": "Building"
-      },
-      {
-        "dimension": "income_band",
-        "group": "mid",
-        "metric": "band_share_pct",
-        "value": 40.0,
-        "relative_gap_pct": 30.43,
-        "exceeds_target": true,
+        "beyond_chance": true,
         "band": "Steady"
-      },
-      {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "band_share_pct",
-        "value": 21.4286,
-        "relative_gap_pct": -30.12,
-        "exceeds_target": true,
-        "band": "Steady"
-      },
-      {
-        "dimension": "income_band",
-        "group": "low",
-        "metric": "band_share_pct",
-        "value": 51.6129,
-        "relative_gap_pct": 29.03,
-        "exceeds_target": true,
-        "band": "Building"
-      },
-      {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "band_share_pct",
-        "value": 28.5714,
-        "relative_gap_pct": -28.57,
-        "exceeds_target": true,
-        "band": "Building"
-      },
-      {
-        "dimension": "district",
-        "group": "Rangpur",
-        "metric": "band_share_pct",
-        "value": 30.0,
-        "relative_gap_pct": -25.0,
-        "exceeds_target": true,
-        "band": "Building"
       },
       {
         "dimension": "district",
         "group": "Sylhet",
-        "metric": "band_share_pct",
-        "value": 30.0,
-        "relative_gap_pct": -25.0,
+        "metric": "error_share_inflow_pct",
+        "value": 17.6217,
+        "relative_gap_pct": 19.9,
         "exceeds_target": true,
+        "beyond_chance": false,
+        "error_bdt": 2256.83
+      },
+      {
+        "dimension": "persona",
+        "group": "daily_wage",
+        "metric": "error_share_net_pct",
+        "value": 21.5885,
+        "relative_gap_pct": 19.5,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 1895.79
+      },
+      {
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "error_share_inflow_pct",
+        "value": 17.5138,
+        "relative_gap_pct": 19.16,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "error_bdt": 2005.25
+      },
+      {
+        "dimension": "district",
+        "group": "Barishal",
+        "metric": "band_share_pct",
+        "value": 45.098,
+        "relative_gap_pct": 19.07,
+        "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "band_share_pct",
+        "value": 25.7143,
+        "relative_gap_pct": -18.04,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "band": "Strong"
       },
       {
         "dimension": "income_band",
         "group": "low",
         "metric": "band_share_pct",
-        "value": 22.5806,
-        "relative_gap_pct": -23.02,
+        "value": 44.6483,
+        "relative_gap_pct": 17.88,
         "exceeds_target": true,
-        "band": "Strong"
+        "beyond_chance": true,
+        "band": "Building"
       },
       {
         "dimension": "district",
-        "group": "Dhaka",
-        "metric": "band_share_pct",
-        "value": 23.8095,
-        "relative_gap_pct": -22.36,
+        "group": "Rangpur",
+        "metric": "error_share_outflow_pct",
+        "value": 22.1093,
+        "relative_gap_pct": 17.76,
         "exceeds_target": true,
+        "beyond_chance": true,
+        "error_bdt": 2575.08
+      },
+      {
+        "dimension": "persona",
+        "group": "remittance_receiver",
+        "metric": "band_share_pct",
+        "value": 25.3521,
+        "relative_gap_pct": -17.55,
+        "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Steady"
       },
       {
         "dimension": "district",
-        "group": "Rangpur",
-        "metric": "mae_inflow_bdt",
-        "value": 1959.6147,
-        "relative_gap_pct": 20.36,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Sylhet",
-        "metric": "anomaly_label_rate_pct",
-        "value": 3.4386,
-        "relative_gap_pct": 19.7,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "district",
-        "group": "Dhaka",
+        "group": "Khulna",
         "metric": "band_share_pct",
-        "value": 23.8095,
-        "relative_gap_pct": -18.83,
+        "value": 25.9259,
+        "relative_gap_pct": -17.37,
         "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Strong"
       },
       {
         "dimension": "district",
-        "group": "Rangpur",
-        "metric": "anomaly_label_rate_pct",
-        "value": 2.36,
-        "relative_gap_pct": -17.85,
-        "exceeds_target": true
-      },
-      {
-        "dimension": "income_band",
-        "group": "mid",
+        "group": "Barishal",
         "metric": "band_share_pct",
-        "value": 33.3333,
-        "relative_gap_pct": -16.67,
+        "value": 25.4902,
+        "relative_gap_pct": -17.11,
         "exceeds_target": true,
-        "band": "Building"
+        "beyond_chance": false,
+        "band": "Steady"
       },
       {
-        "dimension": "income_band",
-        "group": "low",
+        "dimension": "district",
+        "group": "Mymensingh",
         "metric": "band_share_pct",
         "value": 25.8065,
-        "relative_gap_pct": -15.85,
+        "relative_gap_pct": -16.08,
         "exceeds_target": true,
+        "beyond_chance": false,
         "band": "Steady"
       },
       {
-        "dimension": "persona",
-        "group": "shopkeeper",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 5.0822,
-        "relative_gap_pct": -14.82,
-        "exceeds_target": false
-      },
-      {
         "dimension": "income_band",
-        "group": "low",
-        "metric": "mae_net_bdt",
-        "value": 2429.0221,
-        "relative_gap_pct": 14.39,
-        "exceeds_target": false
+        "group": "mid",
+        "metric": "band_share_pct",
+        "value": 35.6913,
+        "relative_gap_pct": 16.07,
+        "exceeds_target": true,
+        "beyond_chance": true,
+        "band": "Steady"
       },
       {
         "dimension": "district",
         "group": "Rangpur",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 5.1967,
-        "relative_gap_pct": -12.9,
-        "exceeds_target": false
+        "metric": "error_share_inflow_pct",
+        "value": 16.9616,
+        "relative_gap_pct": 15.41,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "error_bdt": 1974.01
       },
       {
         "dimension": "income_band",
-        "group": "low",
-        "metric": "anomaly_label_rate_pct",
-        "value": 2.5145,
-        "relative_gap_pct": -12.47,
-        "exceeds_target": false
+        "group": "high",
+        "metric": "band_share_pct",
+        "value": 32.0988,
+        "relative_gap_pct": -15.25,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "band_share_pct",
+        "value": 43.6364,
+        "relative_gap_pct": 15.21,
+        "exceeds_target": true,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Khulna",
+        "metric": "error_share_inflow_pct",
+        "value": 16.8935,
+        "relative_gap_pct": 14.94,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2385.19
+      },
+      {
+        "dimension": "district",
+        "group": "Mymensingh",
+        "metric": "band_share_pct",
+        "value": 32.2581,
+        "relative_gap_pct": -14.83,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
       },
       {
         "dimension": "income_band",
-        "group": "mid",
-        "metric": "anomaly_label_rate_pct",
-        "value": 3.1682,
-        "relative_gap_pct": 10.29,
-        "exceeds_target": false
+        "group": "high",
+        "metric": "error_share_net_pct",
+        "value": 26.9869,
+        "relative_gap_pct": 14.63,
+        "exceeds_target": false,
+        "beyond_chance": true,
+        "error_bdt": 4485.91
+      },
+      {
+        "dimension": "district",
+        "group": "Rangpur",
+        "metric": "band_share_pct",
+        "value": 32.3944,
+        "relative_gap_pct": -14.47,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
       },
       {
         "dimension": "persona",
-        "group": "daily_wage",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 5.3736,
-        "relative_gap_pct": -9.93,
-        "exceeds_target": false
+        "group": "gig_rider",
+        "metric": "error_share_net_pct",
+        "value": 20.6492,
+        "relative_gap_pct": 14.31,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2419.16
       },
       {
         "dimension": "income_band",
-        "group": "mid",
+        "group": "high",
         "metric": "band_share_pct",
-        "value": 26.6667,
-        "relative_gap_pct": -9.09,
+        "value": 26.5432,
+        "relative_gap_pct": -13.68,
         "exceeds_target": false,
-        "band": "Strong"
+        "beyond_chance": false,
+        "band": "Steady"
       },
       {
         "dimension": "income_band",
         "group": "low",
-        "metric": "mae_inflow_bdt",
-        "value": 1773.8272,
-        "relative_gap_pct": 8.95,
-        "exceeds_target": false
+        "metric": "band_share_pct",
+        "value": 27.2171,
+        "relative_gap_pct": -13.25,
+        "exceeds_target": false,
+        "beyond_chance": true,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Sylhet",
+        "metric": "band_share_pct",
+        "value": 42.8571,
+        "relative_gap_pct": 13.15,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "income_band",
+        "group": "mid",
+        "metric": "error_share_outflow_pct",
+        "value": 20.3408,
+        "relative_gap_pct": 12.72,
+        "exceeds_target": false,
+        "beyond_chance": true,
+        "error_bdt": 2535.8
       },
       {
         "dimension": "persona",
         "group": "salaried",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 5.4363,
-        "relative_gap_pct": -8.88,
-        "exceeds_target": false
+        "metric": "band_share_pct",
+        "value": 27.4194,
+        "relative_gap_pct": -12.61,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
       },
       {
-        "dimension": "income_band",
-        "group": "low",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 5.5195,
-        "relative_gap_pct": -7.48,
-        "exceeds_target": false
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "error_share_inflow_pct",
+        "value": 16.5204,
+        "relative_gap_pct": 12.4,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2086.43
       },
       {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 6.3186,
-        "relative_gap_pct": 5.91,
-        "exceeds_target": false
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "error_share_net_pct",
+        "value": 25.5621,
+        "relative_gap_pct": 12.05,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2928.38
       },
       {
-        "dimension": "income_band",
-        "group": "high",
-        "metric": "anomaly_label_rate_pct",
-        "value": 3.0423,
-        "relative_gap_pct": 5.91,
-        "exceeds_target": false
+        "dimension": "persona",
+        "group": "salaried",
+        "metric": "error_share_inflow_pct",
+        "value": 14.684,
+        "relative_gap_pct": 11.81,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1983.2
+      },
+      {
+        "dimension": "district",
+        "group": "Sylhet",
+        "metric": "band_share_pct",
+        "value": 27.1429,
+        "relative_gap_pct": -11.73,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "error_share_net_pct",
+        "value": 25.4194,
+        "relative_gap_pct": 11.42,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 3058.63
+      },
+      {
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "band_share_pct",
+        "value": 33.5714,
+        "relative_gap_pct": -11.36,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Sylhet",
+        "metric": "error_share_net_pct",
+        "value": 25.3868,
+        "relative_gap_pct": 11.28,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 3196.0
+      },
+      {
+        "dimension": "district",
+        "group": "Khulna",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.5757,
+        "relative_gap_pct": 11.26,
+        "exceeds_target": false,
+        "beyond_chance": true,
+        "actual_pct": 3.0478
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "error_share_inflow_pct",
+        "value": 16.3441,
+        "relative_gap_pct": 11.2,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1956.56
+      },
+      {
+        "dimension": "district",
+        "group": "Barishal",
+        "metric": "error_share_outflow_pct",
+        "value": 20.8254,
+        "relative_gap_pct": 10.92,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2645.13
       },
       {
         "dimension": "income_band",
         "group": "mid",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 6.2612,
-        "relative_gap_pct": 4.95,
-        "exceeds_target": false
-      },
-      {
-        "dimension": "persona",
-        "group": "shopkeeper",
-        "metric": "anomaly_label_rate_pct",
-        "value": 2.7395,
-        "relative_gap_pct": -4.63,
-        "exceeds_target": false
-      },
-      {
-        "dimension": "district",
-        "group": "Dhaka",
-        "metric": "anomaly_flag_rate_pct",
-        "value": 6.2071,
-        "relative_gap_pct": 4.04,
-        "exceeds_target": false
-      },
-      {
-        "dimension": "district",
-        "group": "Dhaka",
-        "metric": "anomaly_label_rate_pct",
-        "value": 2.9844,
-        "relative_gap_pct": 3.89,
-        "exceeds_target": false
-      },
-      {
-        "dimension": "persona",
-        "group": "shopkeeper",
         "metric": "band_share_pct",
-        "value": 39.1304,
-        "relative_gap_pct": -2.17,
+        "value": 33.7621,
+        "relative_gap_pct": -10.86,
         "exceeds_target": false,
+        "beyond_chance": true,
         "band": "Building"
       },
       {
         "dimension": "district",
         "group": "Rangpur",
-        "metric": "band_share_pct",
-        "value": 30.0,
-        "relative_gap_pct": -2.17,
+        "metric": "error_share_net_pct",
+        "value": 25.023,
+        "relative_gap_pct": 9.68,
         "exceeds_target": false,
-        "band": "Steady"
+        "beyond_chance": false,
+        "error_bdt": 2983.22
+      },
+      {
+        "dimension": "district",
+        "group": "Khulna",
+        "metric": "error_share_net_pct",
+        "value": 24.9348,
+        "relative_gap_pct": 9.3,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 3436.83
       },
       {
         "dimension": "persona",
-        "group": "daily_wage",
-        "metric": "band_share_pct",
-        "value": 31.25,
-        "relative_gap_pct": 1.9,
+        "group": "student",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.1032,
+        "relative_gap_pct": -9.15,
         "exceeds_target": false,
-        "band": "Steady"
-      },
-      {
-        "dimension": "persona",
-        "group": "daily_wage",
-        "metric": "anomaly_label_rate_pct",
-        "value": 2.8226,
-        "relative_gap_pct": -1.74,
-        "exceeds_target": false
+        "beyond_chance": true,
+        "actual_pct": 2.629
       },
       {
         "dimension": "income_band",
         "group": "low",
-        "metric": "mae_outflow_bdt",
-        "value": 1926.5645,
-        "relative_gap_pct": 1.33,
-        "exceeds_target": false
+        "metric": "band_share_pct",
+        "value": 28.1346,
+        "relative_gap_pct": -8.51,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "band_share_pct",
+        "value": 34.7826,
+        "relative_gap_pct": -8.16,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "error_share_inflow_pct",
+        "value": 15.8508,
+        "relative_gap_pct": 7.85,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1931.48
+      },
+      {
+        "dimension": "persona",
+        "group": "gig_rider",
+        "metric": "band_share_pct",
+        "value": 33.6957,
+        "relative_gap_pct": 7.4,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "error_share_outflow_pct",
+        "value": 20.0455,
+        "relative_gap_pct": 6.77,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2365.59
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "band_share_pct",
+        "value": 29.2929,
+        "relative_gap_pct": -6.64,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "error_share_outflow_pct",
+        "value": 19.9852,
+        "relative_gap_pct": 6.45,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2396.93
+      },
+      {
+        "dimension": "income_band",
+        "group": "low",
+        "metric": "error_share_inflow_pct",
+        "value": 16.8881,
+        "relative_gap_pct": 6.4,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1644.15
       },
       {
         "dimension": "persona",
         "group": "salaried",
-        "metric": "anomaly_label_rate_pct",
-        "value": 2.897,
-        "relative_gap_pct": 0.85,
-        "exceeds_target": false
+        "metric": "band_share_pct",
+        "value": 35.4839,
+        "relative_gap_pct": -6.31,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Barishal",
+        "metric": "band_share_pct",
+        "value": 29.4118,
+        "relative_gap_pct": -6.26,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.1714,
+        "relative_gap_pct": -6.2,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.7117
+      },
+      {
+        "dimension": "persona",
+        "group": "remittance_receiver",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.1736,
+        "relative_gap_pct": -6.11,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.6792
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "band_share_pct",
+        "value": 32.6087,
+        "relative_gap_pct": 6.04,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "error_share_outflow_pct",
+        "value": 19.9024,
+        "relative_gap_pct": 6.01,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2347.86
+      },
+      {
+        "dimension": "persona",
+        "group": "gig_rider",
+        "metric": "error_share_outflow_pct",
+        "value": 16.9799,
+        "relative_gap_pct": 5.96,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1985.71
+      },
+      {
+        "dimension": "district",
+        "group": "Mymensingh",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.1776,
+        "relative_gap_pct": -5.94,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.5258
+      },
+      {
+        "dimension": "district",
+        "group": "Mymensingh",
+        "metric": "error_share_outflow_pct",
+        "value": 19.8708,
+        "relative_gap_pct": 5.84,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2523.65
+      },
+      {
+        "dimension": "income_band",
+        "group": "high",
+        "metric": "error_share_inflow_pct",
+        "value": 16.7626,
+        "relative_gap_pct": 5.61,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2854.81
+      },
+      {
+        "dimension": "persona",
+        "group": "gig_rider",
+        "metric": "error_share_inflow_pct",
+        "value": 13.8152,
+        "relative_gap_pct": 5.19,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1605.45
+      },
+      {
+        "dimension": "persona",
+        "group": "daily_wage",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.4262,
+        "relative_gap_pct": 4.8,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.8204
+      },
+      {
+        "dimension": "persona",
+        "group": "gig_rider",
+        "metric": "band_share_pct",
+        "value": 29.3478,
+        "relative_gap_pct": -4.56,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "error_share_net_pct",
+        "value": 23.8397,
+        "relative_gap_pct": 4.5,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2783.74
+      },
+      {
+        "dimension": "district",
+        "group": "Sylhet",
+        "metric": "band_share_pct",
+        "value": 30.0,
+        "relative_gap_pct": -4.38,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "band_share_pct",
+        "value": 32.0755,
+        "relative_gap_pct": 4.31,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Cumilla",
+        "metric": "band_share_pct",
+        "value": 32.7273,
+        "relative_gap_pct": 4.31,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.4094,
+        "relative_gap_pct": 4.08,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.6796
+      },
+      {
+        "dimension": "income_band",
+        "group": "mid",
+        "metric": "error_share_net_pct",
+        "value": 24.4927,
+        "relative_gap_pct": 4.03,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 3127.17
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "band_share_pct",
+        "value": 32.6087,
+        "relative_gap_pct": 3.93,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "district",
+        "group": "Rangpur",
+        "metric": "band_share_pct",
+        "value": 29.5775,
+        "relative_gap_pct": -3.81,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "persona",
+        "group": "shopkeeper",
+        "metric": "band_share_pct",
+        "value": 31.8436,
+        "relative_gap_pct": 3.56,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "income_band",
+        "group": "mid",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.3971,
+        "relative_gap_pct": 3.55,
+        "exceeds_target": false,
+        "beyond_chance": true,
+        "actual_pct": 2.7712
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "band_share_pct",
+        "value": 31.8182,
+        "relative_gap_pct": 3.47,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "persona",
+        "group": "shopkeeper",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.2382,
+        "relative_gap_pct": -3.32,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.6935
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "error_share_outflow_pct",
+        "value": 19.387,
+        "relative_gap_pct": 3.26,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2590.15
+      },
+      {
+        "dimension": "district",
+        "group": "Barishal",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.2402,
+        "relative_gap_pct": -3.23,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.6316
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "error_share_outflow_pct",
+        "value": 19.3001,
+        "relative_gap_pct": 2.8,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2391.46
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "band_share_pct",
+        "value": 38.8889,
+        "relative_gap_pct": 2.68,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "persona",
+        "group": "gig_rider",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.3769,
+        "relative_gap_pct": 2.67,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.8195
+      },
+      {
+        "dimension": "income_band",
+        "group": "mid",
+        "metric": "band_share_pct",
+        "value": 30.5466,
+        "relative_gap_pct": -2.64,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Strong"
+      },
+      {
+        "dimension": "persona",
+        "group": "salaried",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.3758,
+        "relative_gap_pct": 2.63,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.6837
+      },
+      {
+        "dimension": "income_band",
+        "group": "low",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.2551,
+        "relative_gap_pct": -2.59,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.7073
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.257,
+        "relative_gap_pct": -2.5,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.8334
+      },
+      {
+        "dimension": "persona",
+        "group": "gig_rider",
+        "metric": "band_share_pct",
+        "value": 36.9565,
+        "relative_gap_pct": -2.43,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Building"
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "error_share_net_pct",
+        "value": 23.3557,
+        "relative_gap_pct": 2.38,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2901.91
+      },
+      {
+        "dimension": "district",
+        "group": "Rajshahi",
+        "metric": "error_share_inflow_pct",
+        "value": 14.9933,
+        "relative_gap_pct": 2.01,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1752.64
+      },
+      {
+        "dimension": "district",
+        "group": "Khulna",
+        "metric": "error_share_outflow_pct",
+        "value": 19.1032,
+        "relative_gap_pct": 1.75,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2565.51
+      },
+      {
+        "dimension": "income_band",
+        "group": "high",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.2767,
+        "relative_gap_pct": -1.65,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.7077
+      },
+      {
+        "dimension": "persona",
+        "group": "salaried",
+        "metric": "error_share_outflow_pct",
+        "value": 16.2082,
+        "relative_gap_pct": 1.14,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2114.27
+      },
+      {
+        "dimension": "district",
+        "group": "Chattogram",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.3345,
+        "relative_gap_pct": 0.84,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.7029
       },
       {
         "dimension": "district",
         "group": "Sylhet",
         "metric": "anomaly_flag_rate_pct",
-        "value": 5.947,
-        "relative_gap_pct": -0.32,
-        "exceeds_target": false
+        "value": 2.2955,
+        "relative_gap_pct": -0.84,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.7043
+      },
+      {
+        "dimension": "district",
+        "group": "Dhaka",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.3341,
+        "relative_gap_pct": 0.82,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.789
       },
       {
         "dimension": "persona",
         "group": "daily_wage",
-        "metric": "mae_inflow_bdt",
-        "value": 1628.078,
-        "relative_gap_pct": 0.0,
-        "exceeds_target": false
+        "metric": "band_share_pct",
+        "value": 30.9392,
+        "relative_gap_pct": 0.62,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "band": "Steady"
+      },
+      {
+        "dimension": "district",
+        "group": "Mymensingh",
+        "metric": "error_share_net_pct",
+        "value": 22.9505,
+        "relative_gap_pct": 0.6,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2924.6
+      },
+      {
+        "dimension": "district",
+        "group": "Rangpur",
+        "metric": "anomaly_flag_rate_pct",
+        "value": 2.3036,
+        "relative_gap_pct": -0.49,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "actual_pct": 2.6639
       },
       {
         "dimension": "persona",
-        "group": "daily_wage",
-        "metric": "mae_outflow_bdt",
-        "value": 1901.1962,
+        "group": "shopkeeper",
+        "metric": "error_share_inflow_pct",
+        "value": 13.1335,
         "relative_gap_pct": 0.0,
-        "exceeds_target": false
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2538.6
+      },
+      {
+        "dimension": "district",
+        "group": "Mymensingh",
+        "metric": "error_share_inflow_pct",
+        "value": 14.6974,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1832.97
+      },
+      {
+        "dimension": "income_band",
+        "group": "mid",
+        "metric": "error_share_inflow_pct",
+        "value": 15.872,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2048.09
       },
       {
         "dimension": "persona",
-        "group": "daily_wage",
-        "metric": "mae_net_bdt",
-        "value": 2123.4203,
+        "group": "shopkeeper",
+        "metric": "error_share_outflow_pct",
+        "value": 16.0251,
         "relative_gap_pct": 0.0,
-        "exceeds_target": false
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 3317.53
+      },
+      {
+        "dimension": "district",
+        "group": "Sylhet",
+        "metric": "error_share_outflow_pct",
+        "value": 18.7749,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2277.69
+      },
+      {
+        "dimension": "income_band",
+        "group": "low",
+        "metric": "error_share_outflow_pct",
+        "value": 18.0447,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 1708.62
+      },
+      {
+        "dimension": "persona",
+        "group": "shopkeeper",
+        "metric": "error_share_net_pct",
+        "value": 18.065,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 3675.88
+      },
+      {
+        "dimension": "district",
+        "group": "Cox's Bazar",
+        "metric": "error_share_net_pct",
+        "value": 22.8138,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2970.6
+      },
+      {
+        "dimension": "income_band",
+        "group": "low",
+        "metric": "error_share_net_pct",
+        "value": 23.5432,
+        "relative_gap_pct": 0.0,
+        "exceeds_target": false,
+        "beyond_chance": false,
+        "error_bdt": 2284.51
       }
     ],
     "by_family": {
       "forecast_mae": {
         "metrics": [
-          "mae_inflow_bdt",
-          "mae_outflow_bdt",
-          "mae_net_bdt"
+          "error_share_inflow_pct",
+          "error_share_outflow_pct",
+          "error_share_net_pct"
         ],
-        "reference": "best-scored group (lower MAE is better)",
-        "worst_relative_gap_pct": 149.45,
+        "reference": "best-served group in the same dimension (lower error is better)",
+        "worst_relative_gap_pct": 126.66,
         "target_met": false,
         "inflow": {
-          "best_mae_bdt": 1628.08,
-          "worst_mae_bdt": 3883.51,
-          "groups_scored": 9
+          "best_share_pct": 13.13,
+          "worst_share_pct": 23.31,
+          "groups_scored": 19
         },
         "outflow": {
-          "best_mae_bdt": 1901.2,
-          "worst_mae_bdt": 4122.77,
-          "groups_scored": 9
+          "best_share_pct": 16.03,
+          "worst_share_pct": 32.13,
+          "groups_scored": 19
         },
         "net": {
-          "best_mae_bdt": 2123.42,
-          "worst_mae_bdt": 5296.89,
-          "groups_scored": 9
+          "best_share_pct": 18.07,
+          "worst_share_pct": 40.95,
+          "groups_scored": 19
         }
       },
       "anomaly_flag_rate": {
         "metrics": [
-          "anomaly_flag_rate_pct",
-          "anomaly_label_rate_pct"
+          "anomaly_flag_rate_pct"
         ],
         "reference": "cohort rate (parity, not accuracy)",
-        "worst_relative_gap_pct": 14.82,
+        "worst_relative_gap_pct": 11.26,
         "target_met": true,
-        "cohort_flag_rate_pct": 5.9661,
-        "cohort_label_rate_pct": 2.8726,
-        "transactions_scored": 27606
+        "cohort_flag_rate_pct": 2.315,
+        "cohort_label_rate_pct": 2.7324,
+        "transactions_scored": 278402
       },
       "consistency_bands": {
         "metrics": [
           "band_share_pct"
         ],
         "reference": "cohort share (parity, not accuracy)",
-        "worst_relative_gap_pct": 82.06,
+        "worst_relative_gap_pct": 66.1,
         "target_met": false,
-        "users_scored": 75,
+        "users_scored": 800,
         "cohort_band_share_pct": {
-          "Building": 40.0,
-          "Steady": 30.6667,
-          "Strong": 29.3333
+          "Building": 37.875,
+          "Steady": 30.75,
+          "Strong": 31.375
         }
       }
     },
-    "excluded_groups": [
-      {
-        "dimension": "district",
-        "group": "Barishal",
-        "users": 5
-      },
-      {
-        "dimension": "district",
-        "group": "Chattogram",
-        "users": 9
-      },
-      {
-        "dimension": "district",
-        "group": "Cox's Bazar",
-        "users": 2
-      },
-      {
-        "dimension": "district",
-        "group": "Cumilla",
-        "users": 4
-      },
-      {
-        "dimension": "district",
-        "group": "Khulna",
-        "users": 2
-      },
-      {
-        "dimension": "district",
-        "group": "Mymensingh",
-        "users": 4
-      },
-      {
-        "dimension": "district",
-        "group": "Rajshahi",
-        "users": 8
-      },
-      {
-        "dimension": "persona",
-        "group": "gig_rider",
-        "users": 9
-      },
-      {
-        "dimension": "persona",
-        "group": "remittance_receiver",
-        "users": 4
-      },
-      {
-        "dimension": "persona",
-        "group": "student",
-        "users": 4
-      }
-    ],
+    "excluded_groups": [],
     "caveats": [
       "All numbers come from the synthetic ledger, so this measures the pipeline's behaviour across groups, not a real population.",
+      "beyond_chance compares a gap with the gaps the same people show when their group labels are shuffled; it does not change the verdict.",
       "persona / district / income_band are reporting slices only and are never model inputs.",
       "Groups below min_users_per_group are excluded and listed in excluded_groups rather than scored on too few users."
     ]
@@ -1295,7 +1936,7 @@
       "consistency_bands",
       "forecast_mae"
     ],
-    "worst_relative_gap_pct": 149.45,
+    "worst_relative_gap_pct": 126.66,
     "target_relative_gap_pct": 15.0,
     "note": "A failure here is a published finding, not a crash: the models still train and serve. It must be read before any claim that the system is group-fair. See docs/ML_AUDIT_REPORT.md."
   }

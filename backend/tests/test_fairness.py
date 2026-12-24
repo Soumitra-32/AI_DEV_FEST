@@ -20,6 +20,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -48,7 +50,7 @@ def trained(small_db, tmp_path_factory) -> Path:
     )
     signal.train(rows, user_features.load_user_labels(small_db), splits, artifact_dir=directory)
     # With labels, as production trains it: the operating cut is then chosen on
-    # the validation split rather than left on the unsupervised ``offset_``.
+    # the validation split.
     anomaly.train(
         anomaly.build_features(transactions),
         splits,
@@ -96,7 +98,7 @@ def test_every_dimension_and_gap_family_is_reported(report: dict) -> None:
     assert dimensions == {"persona", "district", "income_band"}
     metrics = {row["metric"] for row in report["rows"]}
     # forecast error, anomaly flag rate, ground-truth rate, and band share
-    assert "mae_net_bdt" in metrics
+    assert "error_share_net_pct" in metrics
     assert "anomaly_flag_rate_pct" in metrics
     assert "band_share_pct" in metrics
 
@@ -121,15 +123,16 @@ def test_the_caveats_say_the_numbers_are_synthetic(report: dict) -> None:
 # --- the gap arithmetic ----------------------------------------------------
 def test_an_error_metric_is_measured_against_the_best_group(report: dict) -> None:
     """A MAE gap is only meaningful as "worse than the best-served group"."""
-    for metric in ("mae_inflow_bdt", "mae_outflow_bdt", "mae_net_bdt"):
+    for metric in ("error_share_inflow_pct", "error_share_outflow_pct", "error_share_net_pct"):
         values = [row for row in report["rows"] if row["metric"] == metric]
         assert values, f"{metric} produced no rows"
-        assert min(row["value"] for row in values) == pytest.approx(
-            min(row["value"] for row in values)
-        )
         # The reference is the minimum, so no error row may be negative.
         assert all(row["relative_gap_pct"] >= -0.01 for row in values)
-        assert any(row["relative_gap_pct"] == 0.0 for row in values)
+        for dimension in {row["dimension"] for row in values}:
+            group = [row for row in values if row["dimension"] == dimension]
+            best = min(group, key=lambda row: row["value"])
+            assert best["relative_gap_pct"] == 0.0, dimension
+            assert all(row["error_bdt"] > 0 for row in group)
 
 
 def test_a_parity_metric_is_measured_against_the_cohort(report: dict) -> None:
@@ -176,6 +179,26 @@ def test_a_relative_gap_of_zero_reference_does_not_divide_by_zero() -> None:
     assert fairness._relative_gap(0.0, 0.0) == 0.0
     assert fairness._relative_gap(5.0, 0.0) == 100.0
     assert fairness._relative_gap(0.0, 5.0) == -100.0
+
+
+def _people(rates: dict[str, float], count: int) -> pd.DataFrame:
+    rng = np.random.default_rng(0)
+    return pd.concat([
+        pd.DataFrame({"persona": name, "_top": 100.0 * (rng.random(count) < rate), "_base": 1.0})
+        for name, rate in rates.items()
+    ], ignore_index=True)
+
+
+def test_a_gap_that_shuffled_groups_also_show_is_called_chance() -> None:
+    lucky = fairness._group_rows(_people({"a": 0.3, "b": 0.3}, 12), "band_share_pct", 1, best_group=False)
+    real = fairness._group_rows(_people({"a": 0.2, "b": 0.6}, 400), "band_share_pct", 1, best_group=False)
+    assert not any(row["beyond_chance"] for row in lucky)
+    assert all(row["beyond_chance"] and row["exceeds_target"] for row in real)
+
+
+def test_chance_never_softens_the_verdict(report: dict) -> None:
+    assert report["n_beyond_chance"] <= report["n_exceeding_target"]
+    assert report["target_met"] is (report["n_exceeding_target"] == 0)
 
 
 # --- the small-group filter ------------------------------------------------
@@ -274,7 +297,7 @@ def test_a_partial_audit_reports_the_families_it_could_measure(
     mae = report["by_family"]["forecast_mae"]
     assert mae.get("status") != "unavailable"
     assert mae["target_met"] is not None
-    assert any(row["metric"] == "mae_net_bdt" for row in report["rows"])
+    assert any(row["metric"] == "error_share_net_pct" for row in report["rows"])
 
     for name in ("anomaly_flag_rate", "consistency_bands"):
         family = report["by_family"][name]

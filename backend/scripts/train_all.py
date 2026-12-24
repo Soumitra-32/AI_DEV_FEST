@@ -7,7 +7,7 @@ served directly by the API, and all three have a rule-shaped fallback
 which is why a missing artifact is a degradation and not a failure.
 
 Two blocks in ``metrics.json`` exist to make claims checkable rather than
-asserted. ``"anomaly"`` scores the forest and the fixed-threshold rule on the
+asserted. ``"anomaly"`` scores the model and the fixed-threshold rule on the
 *same* held-out rows, so "the model beats the rule" is reproducible from the
 artifact. ``"fairness"`` slices every model's held-out error by persona, district
 and income band and holds each gap to the plan's 15% relative-gap target, so a
@@ -36,33 +36,27 @@ from backend.data import split as split_module
 from backend.ml import anomaly, dataset, evaluate, fairness, forecast, intervals, signal
 
 
-def _train_fairness(
-    frame,
-    db_path: Path,
-    splits,
-    transactions,
-    user_rows,
-    artifacts: Path,
-    min_users: int,
-) -> dict:
-    """Slice every model's held-out error by persona, district and income band.
+def _audit_fairness(cfg: Mapping[str, Any], artifacts: Path, min_users: int) -> dict:
+    """Slice every model's error by persona, district and income band.
 
-    The demographics come from the ``users`` table and are joined *after*
+    The people are generated for this alone (``seeds.audit``): none of them
+    trained, tuned or tested a model. The demographics are joined *after*
     scoring, so no group column can reach a model input. Groups too small to
-    support a gap are dropped and listed rather than scored; see
-    :mod:`backend.ml.fairness` for why that matters at this dataset size.
+    support a gap are dropped and listed rather than scored.
     """
-    groups = user_features.load_users(db_path)[
-        ["user_id", "persona", "district", "income_band"]
-    ]
+    seed = int(cfg["seeds"]["audit"])
+    users, transactions, anomaly_labels, _ = generator.generate_cohort(
+        cfg, seed=seed, n_users=int(cfg["fairness_audit"]["n_users"]), user_id_start=seed, cohort="audit"
+    )
+    daily = dataset.daily_flows(transactions, cfg)
     return fairness.evaluate(
-        featured=frame.features,
-        daily=frame.daily,
-        splits=splits,
-        group_frame=groups,
+        featured=dataset.add_history(daily),
+        daily=daily,
+        splits=users[["user_id"]].assign(split="test"),
+        group_frame=users[["user_id", "persona", "district", "income_band"]],
         transactions=transactions,
-        anomaly_labels=user_features.load_anomaly_labels(db_path),
-        user_rows=user_rows,
+        anomaly_labels=anomaly_labels,
+        user_rows=user_features.user_features(cfg, transactions),
         artifact_dir=artifacts,
         min_users=min_users,
     )
@@ -71,7 +65,7 @@ def _train_fairness(
 def _train_anomaly(
     transactions, labels, splits, artifacts: Path, cfg
 ) -> dict:
-    """Fit the forest, then score it against the fixed-threshold rule.
+    """Fit the unusual-payment model, then score it against the fixed-threshold rule.
 
     The anomaly model works per *transaction*, not per day, so it reads the raw
     ledger and builds its own features rather than reusing the forecast frame.
@@ -81,8 +75,8 @@ def _train_anomaly(
     recorded rather than raised.
 
     ``labels`` is handed to ``anomaly.train`` **only** so the operating threshold
-    can be chosen on the ``val`` split (audit H3). The forest itself stays
-    unsupervised: it is never fitted on labels, and ``test`` is never consulted.
+    can be chosen on the ``val`` split. The model itself is never fitted on
+    labels, and ``test`` is never consulted.
     """
     features = anomaly.build_features(transactions)
     anomaly.train(
@@ -90,7 +84,7 @@ def _train_anomaly(
     )
     try:
         return anomaly.evaluate(
-            features, transactions, labels, splits, cfg, artifact_dir=artifacts
+            features, transactions, labels, splits, artifact_dir=artifacts
         )
     except ValueError as exc:
         # No labelled anomaly in the held-out rows, or the artifact did not
@@ -147,7 +141,7 @@ def main(argv=None) -> int:
         "--skip-signal", action="store_true", help="train the forecaster only"
     )
     parser.add_argument(
-        "--skip-anomaly", action="store_true", help="train everything but the forest"
+        "--skip-anomaly", action="store_true", help="train everything but the unusual-payment model"
     )
     parser.add_argument(
         "--skip-fairness", action="store_true", help="skip the group-gap audit"
@@ -179,7 +173,6 @@ def main(argv=None) -> int:
     metrics["val"] = {
         "mae_inflow": round(info["val_mae_inflow"], 2),
         "mae_outflow": round(info["val_mae_outflow"], 2),
-        "mae_net": round(info["val_mae_net"], 2),
     }
 
     metrics["forecast_range"] = intervals.train_and_evaluate(
@@ -202,17 +195,12 @@ def main(argv=None) -> int:
         user_rows = user_features.attach_split(user_rows, splits)
         labels = user_features.load_user_labels(db_path)
         signal.train(user_rows, labels, splits, artifact_dir=artifacts)
-        metrics["signal"] = signal.evaluate(user_rows, labels, splits)
+        metrics["signal"] = signal.evaluate(user_rows, labels, splits, artifact_dir=artifacts)
     else:
         user_rows = None
 
     if not args.skip_fairness:
-        if user_rows is None:
-            user_rows = user_features.user_features(cfg, transactions)
-        metrics["fairness"] = _train_fairness(
-            frame, db_path, splits, transactions, user_rows, artifacts,
-            max(int(args.min_group_users), 1),
-        )
+        metrics["fairness"] = _audit_fairness(cfg, artifacts, max(int(args.min_group_users), 1))
     metrics["responsible_ai_gate"] = _fairness_gate(metrics)
 
     path = evaluate.write_metrics(metrics, artifacts)

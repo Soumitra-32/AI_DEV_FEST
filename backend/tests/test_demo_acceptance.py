@@ -4,11 +4,11 @@ Runs the REAL served path for Rahim (30,000 taka over 6 months) against the
 full deterministic dataset — the same numbers the demo story quotes:
 
 1. the served plan is feasible (required 5,000/mo fits the surplus-buffer);
-2. the served net is within 15% of the served inflow−outflow (net guard);
+2. every served day's net is its inflow − outflow − fees;
 3. every pressure day is balance-based (closing balance below the buffer);
 4. ``as_of`` places the window over month-end days 28–31;
-5. the net model's backtest bias on Rahim is no worse than the
-   user-relative trailing-mean anchor's.
+5. the model's level is set aside only if Rahim's own average was clearly
+   closer on that past.
 
 Needs the full generated dataset (``backend/data/shonchoy.db``): deterministic
 seeds make it identical everywhere — local, CI (``backend-test`` generates it
@@ -51,17 +51,12 @@ def test_rahim_plan_is_feasible() -> None:
 
 
 @NEEDS_DB
-def test_served_net_is_within_15_percent_of_inflow_minus_outflow() -> None:
-    """The card's net must never contradict its own flows (net guard)."""
+def test_served_net_is_inflow_minus_outflow_minus_fees() -> None:
+    """The card's net must never contradict its own flows, on any day."""
     payload = _served_forecast()
-    window_net = sum(day["predicted_net_bdt"] for day in payload["days"])
-    window_in = sum(day["predicted_inflow_bdt"] for day in payload["days"])
-    window_out = sum(day["predicted_outflow_bdt"] for day in payload["days"])
-    window_fees = sum(day["predicted_fee_bdt"] for day in payload["days"])
-    diff = window_in - window_out - window_fees
-    assert window_net == pytest.approx(
-        diff, abs=max(0.15 * abs(diff), forecast_service.NET_GUARD_FLOOR_BDT)
-    )
+    for day in payload["days"]:
+        left = day["predicted_inflow_bdt"] - day["predicted_outflow_bdt"] - day["predicted_fee_bdt"]
+        assert day["predicted_net_bdt"] == pytest.approx(left, abs=0.05)
     assert payload["window_net"] == pytest.approx(
         payload["window_inflow"] - payload["window_outflow"] - payload["window_fees"], abs=1.0
     )
@@ -89,40 +84,20 @@ def test_as_of_places_the_window_over_month_end() -> None:
 
 
 @NEEDS_DB
-def test_net_model_backtest_bias_is_reported_and_fallback_covers_it() -> None:
-    """Known model limitation, measured not wished away: the net residual
-    booster under-predicts Rahim's corner (high level + regularity + savings
-    + pressure) even retrained, while his own trailing mean tracks reality.
-    The served pipeline must therefore NOT trust the model blindly — it
-    serves the anchor level with the disagreement disclosed (net_source
-    "anchor" + assumption note), which the next two assertions pin."""
-    path = user_features.default_db_path()
-    transactions = user_features.load_transactions(path, ["rahim"])
-    cfg = generator.load_config()
-    daily = forecast_dataset.daily_flows(transactions, cfg).sort_values("date").reset_index(drop=True)
-    bias_model, bias_anchor, count = 0.0, 0.0, 0
-    for end in range(60, len(daily) - 14, 14):
-        history = daily.iloc[:end]
-        future = daily.iloc[end:end + 14]
-        actual = float((future["inflow_bdt"] - future["outflow_bdt"]).sum())
-        featured = forecast_dataset.add_history(history)
-        if featured.empty:
-            continue
-        means = forecast_model.predict_mean(featured.sort_values("date").iloc[[-1]])
-        predicted_model = float(means["mean_net"].iloc[0]) * 14
-        tail = history.tail(28)
-        predicted_anchor = float((tail["inflow_bdt"] - tail["outflow_bdt"]).mean()) * 14
-        bias_model += predicted_model - actual
-        bias_anchor += predicted_anchor - actual
-        count += 1
-    assert count > 0
-    print(f"\nRahim backtest: model bias {bias_model / count:,.0f}, anchor bias {bias_anchor / count:,.0f}")
+def test_the_served_level_is_the_closer_one_on_rahims_own_past() -> None:
+    """The model may only be set aside when the plain average was clearly closer."""
+    transactions = user_features.load_transactions(user_features.default_db_path(), ["rahim"])
+    daily = forecast_dataset.complete_calendar(
+        forecast_dataset.daily_flows(transactions, generator.load_config())
+    )
+    checked = forecast_service._past_misses(
+        forecast_dataset.add_history(daily), forecast_model.load()
+    )
+    assert checked is not None
+    model_miss, average_miss, _ = checked
+    clearly_closer = average_miss < forecast_service.OWN_AVERAGE_REQUIRED_RATIO * model_miss
     payload = _served_forecast()
-    # Whatever the model says, the served card must be explicit about it.
-    assert payload["net_source"] in ("model", "anchor")
-    if abs(bias_model / count) > abs(bias_anchor / count):
-        assert payload["net_source"] == "anchor"
-        assert "anchor" in payload["provenance"]["assumption"].lower()
+    assert payload["net_source"] == ("anchor" if clearly_closer else "model")
 
 
 @NEEDS_DB
