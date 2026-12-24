@@ -1,4 +1,4 @@
-"""Train every model with one command (forecast, anomaly detection, consistency signal).
+"""Train every model with one command (forecast and its range, anomalies, consistency signal).
 
 Reads the user-level splits, so the demo user never leaks into training or
 evaluation. All three models write their artifact under ``ml/artifacts/`` and are
@@ -33,7 +33,7 @@ if str(REPO_ROOT) not in sys.path:
 from backend.data import features as user_features
 from backend.data import generator
 from backend.data import split as split_module
-from backend.ml import anomaly, dataset, evaluate, fairness, forecast, signal
+from backend.ml import anomaly, dataset, evaluate, fairness, forecast, intervals, signal
 
 
 def _train_fairness(
@@ -181,6 +181,10 @@ def main(argv=None) -> int:
         "mae_outflow": round(info["val_mae_outflow"], 2),
         "mae_net": round(info["val_mae_net"], 2),
     }
+
+    metrics["forecast_range"] = intervals.train_and_evaluate(
+        frame.features, frame.daily, splits, artifacts
+    )
 
     if not args.skip_anomaly:
         metrics["anomaly"] = _train_anomaly(

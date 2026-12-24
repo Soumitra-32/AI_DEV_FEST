@@ -85,8 +85,6 @@ ANCHOR_COLUMNS: dict[str, str] = {
     "net": "roll_28_net",
 }
 
-#: The flows the API serves and ``metrics.json`` scores.
-FLOWS = ("inflow", "outflow", "net")
 
 PARAMS: dict[str, Any] = {
     "objective": "regression",
@@ -228,7 +226,7 @@ def train(
     }
 
 
-def _read_booster_text(path: Path) -> str:
+def read_booster_text(path: Path) -> str:
     """Read a booster file and guarantee LF line endings.
 
     LightGBM's text model format is line-oriented and its parser aborts the
@@ -292,7 +290,7 @@ def load(artifact_dir: str | Path = ARTIFACT_DIR) -> LoadedModels:
         if not path.exists():
             continue
         try:
-            booster = lgb.Booster(model_str=_read_booster_text(path))
+            booster = lgb.Booster(model_str=read_booster_text(path))
             _validate_booster(booster, flow, path)
         except Exception as exc:
             logging.getLogger(__name__).exception(
@@ -365,4 +363,3 @@ def predict_mean(
         "mean_net": mean_net,
         "net_source": net_source,
     })
-

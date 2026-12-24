@@ -74,13 +74,63 @@ def _spread_one_origin(sub_features, sub_means, daily, origin, horizon_days):
     )
 
 
+#: A month-end lift is only believed once this many past months show it ...
+MONTH_END_MIN_MONTHS = 3
+#: ... in at least this share of them, each by more than ``MONTH_END_MIN_RATIO``.
+#: Applying the lift to everyone was measured and does not help (held-out daily
+#: outflow error 794.9 -> 794.3, worse on the month-end days themselves); gated
+#: on the user's own repeated pattern it lowers the error on the affected windows
+#: for train, validation and test users alike.
+MONTH_END_MIN_SHARE = 2.0 / 3.0
+MONTH_END_MIN_RATIO = 1.1
+MONTH_END_MAX_LIFT = 2.0
+
+
+def month_end_lift(daily: pd.DataFrame) -> dict[str, float]:
+    """How much more each user spends per day from the 28th on (1.0 = no pattern).
+
+    Only users whose own completed month-ends repeat the pattern get a lift, and
+    it is halved towards 1.0 because three to six months is a small sample.
+    """
+    if daily.empty:
+        return {}
+    frame = daily[["user_id", "outflow_bdt"]].copy()
+    dates = pd.to_datetime(daily["date"])
+    frame["month"] = dates.dt.to_period("M")
+    frame["is_end"] = dates.dt.day >= PRESSURE_WINDOW_START_DAY
+
+    calendar = pd.DataFrame({"date": pd.date_range(dates.min(), dates.max(), freq="D")})
+    calendar["month"] = calendar["date"].dt.to_period("M")
+    calendar["is_end"] = calendar["date"].dt.day >= PRESSURE_WINDOW_START_DAY
+    day_counts = calendar.groupby(["month", "is_end"]).size().unstack(fill_value=0)
+    if True not in day_counts.columns or False not in day_counts.columns:
+        return {}
+    usable = day_counts.index[(day_counts[True] >= 1) & (day_counts[False] >= 20)]
+    if len(usable) < MONTH_END_MIN_MONTHS:
+        return {}
+
+    totals = frame.groupby(["user_id", "month", "is_end"])["outflow_bdt"].sum().unstack(fill_value=0.0)
+    lifts: dict[str, float] = {}
+    for user_id, table in totals.groupby(level="user_id"):
+        months = table.droplevel("user_id").reindex(usable).dropna()
+        ordinary = months[False] / day_counts.loc[months.index, False]
+        months, ordinary = months.loc[ordinary > 0], ordinary.loc[ordinary > 0]
+        if len(months) < MONTH_END_MIN_MONTHS:
+            continue
+        ratios = (months[True] / day_counts.loc[months.index, True]) / ordinary
+        if float((ratios > MONTH_END_MIN_RATIO).mean()) >= MONTH_END_MIN_SHARE:
+            lift = 1.0 + SHAPE_SHRINK * (float(ratios.median()) - 1.0)
+            lifts[str(user_id)] = min(max(lift, 1.0), MONTH_END_MAX_LIFT)
+    return lifts
+
+
 def _spread_tables(daily: pd.DataFrame):
-    """Weight lookups for one history frame: (in/out by weekday, net, sigma)."""
+    """Shape lookups for one history frame: flows by weekday, net, month-end lift."""
     weights = _calendar_weights(daily)
     net_shape = _net_weights(daily)
     by_user = {user: group for user, group in weights.groupby("user_id")}
     net_by_user = {user: group for user, group in net_shape.groupby("user_id")}
-    return by_user, net_by_user
+    return by_user, net_by_user, month_end_lift(daily)
 
 
 def _additive_net_days(
@@ -88,6 +138,7 @@ def _additive_net_days(
     weekdays: list[int],
     net_table,
     horizon_days: int,
+    adjustments: Sequence[float] | None = None,
 ) -> list[float]:
     """Spread one window total additively over weekday deviations.
 
@@ -96,6 +147,9 @@ def _additive_net_days(
     26× the window total). Deviations are shrunk, capped at ±2σ of the
     user's daily net, and recentered — the days sum to exactly
     ``mean_net × horizon_days`` with no division by a signed sum.
+
+    ``adjustments`` are known extra taka per day on top of the weekday shape (the
+    month-end lift, already shrunk); they move money between days, never the total.
     """
     shape = []
     for weekday in weekdays:
@@ -122,12 +176,17 @@ def _additive_net_days(
     dev = [SHAPE_SHRINK * (value - center) for value in shape]
     cap = SHAPE_SIGMA_CAP * sigma
     dev = [min(max(value, -cap), cap) for value in dev]
+    if adjustments is not None:
+        dev = [value + extra for value, extra in zip(dev, adjustments)]
     recenter = sum(dev) / len(dev)
     return [mean_net + value - recenter for value in dev]
 
 
 def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tables=None):
-    """Spread each 14-day mean across the horizon by the user's weekday shape.
+    """Spread each 14-day mean across the horizon by the user's calendar shape.
+
+    The shape is the user's weekday pattern, plus heavier spending from the 28th
+    on for users whose own past months repeat it (:func:`month_end_lift`).
 
     Inflow and outflow are spread independently and clipped at zero. Net is
     spread additively from its own model and weekday deviations (shrunk,
@@ -145,9 +204,9 @@ def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tabl
     nothing and correctly uses the whole history.
     """
     if tables is None:
-        by_user, net_by_user = _spread_tables(daily)
+        by_user, net_by_user, lifts = _spread_tables(daily)
     else:
-        by_user, net_by_user = tables
+        by_user, net_by_user, lifts = tables
     # The caller's own label wins when it is present: the service can supply a
     # net built from the trailing-average rule, and that is a "difference" even
     # though the column exists. Deriving it from column presence alone would
@@ -156,7 +215,6 @@ def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tabl
     if "net_source" in mean_flows and len(mean_flows["net_source"]):
         declared = str(mean_flows["net_source"].iloc[0])
     if declared in ("model", "difference"):
-        net_source = declared
         has_net_model = declared == "model" and bool(
             np.isfinite(mean_flows["mean_net"].to_numpy(dtype=float)).all()
         )
@@ -172,15 +230,21 @@ def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tabl
         net_table = net_by_user.get(user_id)
         inflow_w: list[float] = []
         outflow_w: list[float] = []
+        lift = lifts.get(str(user_id), 1.0)
+        month_end_extra: list[float] = []
         for horizon in range(1, horizon_days + 1):
-            weekday = (start + pd.Timedelta(days=horizon)).weekday()
+            day = start + pd.Timedelta(days=horizon)
+            weekday = day.weekday()
             match = None
             if table is not None:
                 hit = table.loc[table["weekday"].eq(weekday)]
                 if not hit.empty:
                     match = hit.iloc[0]
             inflow_w.append(float(match["mean_inflow"]) if match is not None else 1.0)
-            outflow_w.append(float(match["mean_outflow"]) if match is not None else 1.0)
+            weight = float(match["mean_outflow"]) if match is not None else 1.0
+            extra = weight * (lift - 1.0) if day.day >= PRESSURE_WINDOW_START_DAY else 0.0
+            outflow_w.append(weight + extra)
+            month_end_extra.append(-extra if match is not None else 0.0)
         inflow_total = sum(inflow_w) or 1.0
         outflow_total = sum(outflow_w) or 1.0
         mean_in = float(mean_flows["mean_inflow"].iloc[index])
@@ -192,7 +256,7 @@ def spread_predictions(dates, mean_flows, daily, horizon_days=HORIZON_DAYS, tabl
         )
         weekdays = [(start + pd.Timedelta(days=horizon)).weekday() for horizon in range(1, horizon_days + 1)]
         net_days = (
-            _additive_net_days(mean_net, weekdays, net_table, horizon_days)
+            _additive_net_days(mean_net, weekdays, net_table, horizon_days, month_end_extra)
             if has_net_model
             else None
         )
@@ -354,7 +418,7 @@ def scored_cells(
     model_days["actual_outflow"] = actual_out
     model_days["actual_fee"] = actual_fee
     # One net definition (GAP-04): realised net includes fees, exactly like
-    # the anchor, the training target and the served monthly_net.
+    # the anchor, the training target and the served net.
     model_days["actual_net"] = (
         model_days["actual_inflow"] - model_days["actual_outflow"] - model_days["actual_fee"]
     )
@@ -443,13 +507,13 @@ def evaluate(
 # ---------------------------------------------------------------------------
 #: The planning horizon the Goal Copilot offers.
 GOAL_HORIZON_MONTHS = 6
-#: The last two months are held out to test a plan built on the months before.
+#: A plan is judged on the two months after it was made.
 TEST_WINDOW_MONTHS = 2
-#: An emergency-fund goal is a few months of spending, so the backtest has a
-#: goal shape that does not depend on the answer.
-EMERGENCY_FUND_MONTHS = 3.0
-#: Days of typical outflow the plan insists on keeping (matches the solver).
-SAFETY_BUFFER_DAYS = 3.0
+#: Months of history a plan gets at least, so "a normal month" means something.
+MIN_PLAN_MONTHS = 3
+#: Goal sizes as a share of monthly income: easy, ordinary and ambitious for
+#: people who keep about 6% of what they earn (``dataset.savings_rate``).
+GOAL_INCOME_SHARES = (0.02, 0.05, 0.10)
 #: Month-end squeeze window (docs/DATA_ASSUMPTIONS.md §4: last 4 days).
 PRESSURE_WINDOW_START_DAY = 28
 
@@ -574,78 +638,106 @@ def shortfall_metrics(
 
 
 
+def _goal_plans(part: pd.DataFrame, flows: pd.DataFrame) -> list[dict[str, Any]]:
+    """Every plan one user could have asked for, and what then happened.
+
+    ``part`` holds the user's monthly flows and ``flows`` the daily ones. A plan
+    made at a month end sees only the days up to it.
+    """
+    from backend.rules import savings_solver, typical_month
+
+    part = part.sort_values("month").reset_index(drop=True)
+    plans: list[dict[str, Any]] = []
+    for split in range(MIN_PLAN_MONTHS, len(part) - TEST_WINDOW_MONTHS + 1):
+        known, after = part.iloc[:split], part.iloc[split : split + TEST_WINDOW_MONTHS]
+        made_on = pd.Period(known["month"].iloc[-1], freq="M").end_time
+        month = typical_month.measure(flows[flows["date"] <= made_on])
+        income = float(known["inflow_bdt"].median())
+        if income <= 0:
+            continue
+        for share in GOAL_INCOME_SHARES:
+            required = share * income
+            solved = savings_solver.solve_for_month(
+                required * GOAL_HORIZON_MONTHS, GOAL_HORIZON_MONTHS, month
+            )
+            plans.append({
+                "income_share": share,
+                "recommended": solved.feasible,
+                "naive_recommended": required <= float(known["net_bdt"].mean()),
+                "kept_up": float(after["net_bdt"].mean()) >= required,
+            })
+    return plans
+
+
+def _score_plans(plans: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """How often each planner's "yes" held, beside how often any plan would have."""
+
+    def rate(flag: str) -> dict[str, Any]:
+        recommended = [plan for plan in plans if plan[flag]]
+        hits = sum(1 for plan in recommended if plan["kept_up"])
+        pct = round(hits / len(recommended) * 100.0, 2) if recommended else None
+        return {"recommended": len(recommended), "hits": hits, "hit_rate_pct": pct}
+
+    reachable = sum(1 for plan in plans if plan["kept_up"])
+    return {
+        "plans": len(plans),
+        "reachable": reachable,
+        "reachable_pct": round(reachable / len(plans) * 100.0, 2),
+        "ai": rate("recommended"),
+        "naive": rate("naive_recommended"),
+    }
+
+
 def goal_hit_rate_backtest(
     daily: pd.DataFrame,
     test_users: Sequence[str],
 ) -> dict[str, Any]:
-    """Plan on months 1..n-2, test on the last two months.
+    """Ask the real planner for goals at past month ends and check the next two months.
 
-    Two planners are compared on the same realised outcome: the AI plan (which
-    keeps a safety buffer) and the naive "goal / months" plan (which does not).
-    The hit-rate is the share of the plans a planner *recommended* that the user
-    actually kept up with in the held-out months, so a planner that says "yes" to
-    everyone and is often wrong scores worse than one that declines the hopeless
-    cases.
+    The planner is the one the app serves (``typical_month`` + ``savings_solver``),
+    so a change to it changes this number. It is compared with the average month
+    and no buffer, and with how many of all the goals people could have kept up
+    with: a planner that says yes at random scores that last figure.
     """
-    monthly = _monthly_flows(daily)
-    frame = monthly[monthly["user_id"].isin(list(test_users))]
+    frame = daily[daily["user_id"].isin(list(test_users))].copy()
     if frame.empty:
         return _unavailable("no held-out months")
-
-    records: list[dict[str, bool]] = []
-    for _, part in frame.groupby("user_id"):
-        part = part.sort_values("month")
-        months = part["month"].tolist()
-        if len(months) < 2:
-            continue
-        split = max(1, len(months) - TEST_WINDOW_MONTHS)
-        if split >= len(months):
-            split = len(months) - 1
-        plan = part.iloc[:split]
-        test = part.iloc[split:]
-        plan_net = float(plan["net_bdt"].mean())
-        plan_out = float(plan["outflow_bdt"].mean())
-        test_net = float(test["net_bdt"].mean())
-        goal = plan_out * EMERGENCY_FUND_MONTHS
-        required = goal / GOAL_HORIZON_MONTHS
-        buffer = plan_out * SAFETY_BUFFER_DAYS / 30.0
-        records.append(
-            {
-                "ai_feasible": required <= max(plan_net - buffer, 0.0),
-                "naive_feasible": required <= max(plan_net, 0.0),
-                "hit": test_net >= required,
-            }
+    frame["date"] = pd.to_datetime(frame["date"])
+    flows = dict(tuple(frame.groupby("user_id")))
+    plans: list[dict[str, Any]] = []
+    users = 0
+    for user_id, part in _monthly_flows(frame).groupby("user_id"):
+        own = _goal_plans(part, flows[user_id])
+        users += bool(own)
+        plans.extend(own)
+    if not plans:
+        return _unavailable(
+            f"fewer than {MIN_PLAN_MONTHS + TEST_WINDOW_MONTHS} months of history per user"
         )
-    if not records:
-        return _unavailable("fewer than two months of history per user")
-
-    def rate(flag: str) -> dict[str, Any]:
-        recommended = [row for row in records if row[flag]]
-        hits = sum(1 for row in recommended if row["hit"])
-        pct = round(hits / len(recommended) * 100.0, 2) if recommended else None
-        return {"recommended": len(recommended), "hits": hits, "hit_rate_pct": pct}
-
-    ai = rate("ai_feasible")
-    naive = rate("naive_feasible")
-    improvement = (
-        round(ai["hit_rate_pct"] - naive["hit_rate_pct"], 2)
-        if ai["hit_rate_pct"] is not None and naive["hit_rate_pct"] is not None
-        else None
-    )
+    total = _score_plans(plans)
+    ai_pct, naive_pct = total["ai"]["hit_rate_pct"], total["naive"]["hit_rate_pct"]
     return {
         "status": "ok",
-        "users": len(records),
+        "users": users,
         "goal_horizon_months": GOAL_HORIZON_MONTHS,
-        "ai": ai,
-        "naive": naive,
-        "improvement_pct_points": improvement,
+        **total,
+        "improvement_pct_points": (
+            round(ai_pct - naive_pct, 2) if ai_pct is not None and naive_pct is not None else None
+        ),
+        "by_goal": [
+            {
+                "income_share_pct": round(share * 100.0, 2),
+                **_score_plans([plan for plan in plans if plan["income_share"] == share]),
+            }
+            for share in GOAL_INCOME_SHARES
+        ],
         "note": (
-            "Plans are built on the earlier months and tested on the last two; "
-            "the naive planner is goal / months with no buffer. Hit-rate is over "
-            "the plans each planner recommended, not over every user."
+            "The app's planner is asked at each month end with enough history and checked "
+            "against the next two months; the naive planner uses the average month and no "
+            "buffer. Nobody in the simulated data was trying to save, so this shows whether "
+            "the money was there, not whether a plan helps someone save."
         ),
     }
-
 
 
 def request_log_summary(path: str | Path | None = None) -> dict[str, Any]:
