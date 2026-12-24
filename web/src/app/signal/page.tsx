@@ -1,166 +1,84 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import TopBar from "@/components/TopBar";
-import NotADecisionBanner from "@/components/NotADecisionBanner";
-import DoNothingToggle from "@/components/DoNothingToggle";
-import Stamp from "@/components/Stamp";
-import { useLanguage } from "@/components/LangToggle";
-import { fetchCreditReadiness } from "@/lib/api";
-import type { ConsistencySignalResponse } from "@/lib/api";
-import { formatDigits } from "@/lib/i18n";
+import { useLanguage } from "@/components/Language";
+import { NotADecision, PageHeader, QueryView, Section } from "@/components/ui";
+import { fetchConsistency } from "@/lib/api";
+import type { ConsistencyBand, ConsistencySignalResponse } from "@/lib/api-types";
+import { formatNumber } from "@/lib/i18n";
+import { bandName } from "@/lib/labels";
+import { useQuery } from "@/lib/use-query";
 
-const BAND_INDEX: Record<string, number> = {
-  Building: 0,
-  Steady: 1,
-  Strong: 2,
-};
+const LEVELS: readonly ConsistencyBand[] = ["Building", "Steady", "Strong"];
 
 export default function SignalPage() {
   const { lang, tr } = useLanguage();
-  // Live band from POST /signal; null (offline/error) keeps the static
-  // content below, so the page never breaks without the backend.
-  const [live, setLive] = useState<ConsistencySignalResponse | null>(null);
-
-  useEffect(() => {
-    fetchCreditReadiness(lang)
-      .then(setLive)
-      .catch(() => setLive(null));
-  }, [lang]);
-
-  const activeStep = live ? (BAND_INDEX[live.band] ?? 1) : 1;
-  const stepKeys = ["signal.step1", "signal.step2", "signal.step3"] as const;
-  const bandKey =
-    live?.band === "Building"
-      ? ("signal.bandBuilding" as const)
-      : live?.band === "Strong"
-        ? ("signal.bandStrong" as const)
-        : ("signal.bandSteady" as const);
-
+  const signal = useQuery(lang, () => fetchConsistency(lang));
   return (
     <>
-      <TopBar />
-      <main className="space-y-6">
-        <header className="border-b border-rule pb-4 space-y-2">
-          <div className="text-xs font-mono text-ink-muted uppercase tracking-wider flex items-center gap-2">
-            <span>{tr("signal.headerTag")}</span>
-            <span>•</span>
-            <Stamp variant="muted">{tr("stamp.easyExplain")}</Stamp>
-          </div>
-          <h1 className="font-serif-bn font-bold text-3xl md:text-4xl text-ink tracking-tight">
-            {tr("signal.title")}
-          </h1>
-          <p className="text-base text-ink-muted leading-relaxed font-hind">
-            {tr("signal.subtitle")}
-          </p>
-        </header>
+      <PageHeader title={tr("signal.title")} subtitle={tr("signal.subtitle")} />
+      <QueryView query={signal}>{(data) => <Reading signal={data} />}</QueryView>
+      <NotADecision />
+    </>
+  );
+}
 
-        <NotADecisionBanner />
+function Reading({ signal }: { signal: ConsistencySignalResponse }) {
+  const { lang, tr } = useLanguage();
+  const cashRaisedIt = signal.factors.some(
+    (factor) => factor.direction === "improves" && factor.feature.startsWith("cash_out"),
+  );
+  return (
+    <>
+      <div className="pb-7">
+        <p className="text-sm text-muted">{tr("signal.level")}</p>
+        <ol className="mt-2 grid grid-cols-3 gap-2 text-center">
+          {LEVELS.map((level) => {
+            const current = level === signal.band;
+            return (
+              <li
+                key={level}
+                aria-current={current ? "step" : undefined}
+                className={`rounded-ledger border px-2 py-3 ${
+                  current ? "border-2 border-accent font-semibold text-accent" : "border-rule text-muted"
+                }`}
+              >
+                {bandName(level, lang)}
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-4 text-sm text-muted">{lang === "bn" ? signal.banner_bn : signal.banner_en}</p>
+      </div>
 
-        {/* Consistency Band Visualization */}
-        <div className="bg-surface/50 border-t border-b border-rule p-5 md:p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-rule pb-2">
-            <span className="text-xs font-mono text-ink-muted uppercase">
-              {tr("signal.band")}
-            </span>
-            <Stamp variant="muted">{tr("signal.educationalBadge")}</Stamp>
-          </div>
-
-          <div className="space-y-3 py-2">
-            <div className="flex items-baseline justify-between">
-              <span className="font-serif-bn font-bold text-2xl md:text-3xl text-ink">
-                {live ? tr(bandKey) : "—"}
+      <Section title={tr("signal.factors")}>
+        <ul className="divide-y divide-rule">
+          {signal.factors.map((factor) => (
+            <li key={factor.feature} className="flex flex-wrap justify-between gap-x-4 py-2.5">
+              <span className="first-letter:uppercase">{factor.plain_language}</span>
+              <span className={factor.direction === "improves" ? "text-accent" : "text-alert"}>
+                {tr(factor.direction === "improves" ? "signal.improves" : "signal.weakens")}
               </span>
-              <Stamp variant="ink">
-                {live
-                  ? live.band === "Building"
-                    ? tr("signal.bandRatingBuilding")
-                    : live.band === "Strong"
-                      ? tr("signal.bandRatingStrong")
-                      : tr("signal.bandRating")
-                  : tr("signal.bandRating")}
-              </Stamp>
-            </div>
+            </li>
+          ))}
+        </ul>
+        {cashRaisedIt && <p className="mt-3 text-sm text-muted">{tr("signal.cashCaveat")}</p>}
+      </Section>
 
-            {/* Stepped Ledger Indicator */}
-            {!live && (
-              <p className="text-sm font-hind text-ink-muted">
-                {tr("signal.unavailable")}
-              </p>
-            )}
-            <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono pt-2">
-              {stepKeys.map((key, idx) => (
-                <div
-                  key={key}
-                  className={
-                    live && idx === activeStep
-                      ? "p-2 border-2 border-[#0054A6] bg-[#FFFFFF] font-bold text-[#0054A6] rounded-[6px]"
-                      : "p-2 border border-[#D8CFBB] bg-[#F1F4F9] text-[#6A6355] rounded-[6px]"
-                  }
-                >
-                  {tr(key)}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+      {signal.improvements.length > 0 && (
+        <Section title={tr("signal.improvements")}>
+          <ul className="list-disc space-y-1.5 pl-5">
+            {signal.improvements.map((improvement) => (
+              <li key={improvement}>{improvement}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
-        {/* Contributing Factors Ledger */}
-        <div className="bg-[#F1F4F9] border border-[#D8CFBB] rounded-[6px] p-5 md:p-6 space-y-4">
-          <div className="border-b border-[#D8CFBB] pb-2 flex items-center justify-between">
-            <h3 className="font-serif-bn font-bold text-lg text-[#1E1B16] m-0">
-              {tr("signal.factors")}
-            </h3>
-            <Stamp variant="blue">{tr("signal.logisticRegression")}</Stamp>
-          </div>
-
-          <div className="divide-y divide-[#D8CFBB] font-hind">
-            {live && live.factors.length > 0 ? (
-              live.factors.map((f, idx) => (
-                <div key={idx} className="py-3 space-y-1">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-bold text-sm text-[#1E1B16] text-left">
-                      {formatDigits(f.plain_language, lang)}
-                    </span>
-                    <span className="tab-leader" />
-                    <span
-                      className={`font-serif-bn text-sm font-bold text-right tabular-nums ${
-                        f.direction === "improves" ? "text-[#0054A6]" : "text-[#B0431F]"
-                      }`}
-                    >
-                      {f.direction === "improves" ? "+ " : "− "}
-                      {f.direction === "improves" ? tr("signal.improves") : tr("signal.weakens")}
-                    </span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-ink-muted leading-relaxed font-hind py-3">
-                {tr("signal.unavailable")}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Educational Guarantee Banner */}
-        <div className="bg-surface/50 border-l-2 border-ink border-t border-r border-b border-rule/60 p-4 text-xs font-mono text-ink-muted space-y-1">
-          <div className="font-bold text-ink uppercase">
-            {tr("signal.guaranteeTitle")}
-          </div>
-          <p className="font-hind text-xs leading-relaxed">
-            {tr("signal.educationalNote")}
-          </p>
-        </div>
-
-        <DoNothingToggle
-          costBdt={null}
-            outcome={
-            lang === "bn"
-              ? "নিয়মিত মোবাইলে লেনদেন না করলে ধাপ একই থাকবে বা নিচে নামতে পারে।"
-              : "Without regular mobile payments, your level will stay or slip down."
-          }
-        />
-      </main>
+      {signal.auc !== null && (
+        <p className="border-t border-rule py-5 text-sm text-muted">
+          {tr("signal.auc", { auc: formatNumber(signal.auc * 100, lang) })}
+        </p>
+      )}
     </>
   );
 }

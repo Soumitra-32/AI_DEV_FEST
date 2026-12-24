@@ -1,610 +1,371 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import TopBar from "@/components/TopBar";
-import NotADecisionBanner from "@/components/NotADecisionBanner";
-import Stamp from "@/components/Stamp";
-import { useLanguage } from "@/components/LangToggle";
-import { fetchMetrics } from "@/lib/api";
-import type { MetricsResponse, ModelMetric, FairnessRow } from "@/lib/api";
-import { formatBDT, formatDigits, formatInteger, formatModelName, formatPersona, formatDistrict } from "@/lib/i18n";
+import { useState, type ReactNode } from "react";
+import { useLanguage } from "@/components/Language";
+import { Ledger, LedgerRow, PageHeader, QueryView, Section } from "@/components/ui";
+import { fetchHealth, fetchMetrics } from "@/lib/api";
+import type {
+  CustomerImpactSummary,
+  FairnessRow,
+  FairnessSummary,
+  GoalBacktest,
+  MetricsResponse,
+  ModelMetric,
+  RangeMetrics,
+} from "@/lib/api-types";
+import { formatBDT, formatNumber, formatPercent, type MessageKey } from "@/lib/i18n";
+import { bandName, fairnessMetricName, groupName } from "@/lib/labels";
+import { useQuery } from "@/lib/use-query";
 
 export default function MetricsPage() {
   const { lang, tr } = useLanguage();
-  const [data, setData] = useState<MetricsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const metrics = useQuery("metrics", fetchMetrics);
+  const health = useQuery("health", fetchHealth);
+  return (
+    <>
+      <PageHeader title={tr("metrics.title")} subtitle={tr("metrics.subtitle")} />
+      {health.data?.database.available && (
+        <p className="mb-7 bg-block p-4 text-sm">
+          {tr("metrics.synthetic", {
+            users: formatNumber(health.data.database.users, lang),
+            transactions: formatNumber(health.data.database.transactions, lang),
+          })}
+        </p>
+      )}
+      <QueryView query={metrics}>{(data) => <Results metrics={data} />}</QueryView>
+    </>
+  );
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetchMetrics()
-      .then((res) => {
-        if (!cancelled) {
-          setData(res);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError(true);
-          setLoading(false);
-        }
-      });
+function Results({ metrics }: { metrics: MetricsResponse }) {
+  const { tr } = useLanguage();
+  const { fairness_summary: fairness, goal_backtest: goals, forecast_range: range, customer_impact: usage } = metrics;
+  return (
+    <>
+      <Verdicts metrics={metrics} />
+      <Section title={tr("metrics.forecast")} note={tr("metrics.forecastNote")}>
+        <ComparisonTable
+          rows={metrics.forecast.filter((row) => row.metric === "mae_bdt")}
+          name={(row) => (row.flow ? tr(`metrics.flow.${row.flow}`) : row.metric)}
+        />
+      </Section>
+      {range && (
+        <Section title={tr("metrics.range")}>
+          <RangeResult range={range} />
+        </Section>
+      )}
+      {fairness && (
+        <Section title={tr("metrics.fairness")}>
+          <Fairness summary={fairness} rows={metrics.fairness} />
+        </Section>
+      )}
+      {goals && (
+        <Section title={tr("metrics.goals")}>
+          <Goals goals={goals} />
+        </Section>
+      )}
+      <Section title={tr("metrics.anomaly")} note={tr("metrics.anomalyNote")}>
+        <ComparisonTable rows={metrics.anomaly} name={(row) => tr(ANOMALY_NAMES[row.metric] ?? "metrics.value")} />
+      </Section>
+      <Section title={tr("metrics.signal")}>
+        <ComparisonTable
+          rows={metrics.signal.filter((row) => row.metric === "auc")}
+          name={() => tr("metrics.anomaly.auc")}
+        />
+      </Section>
+      <Savings rows={metrics.impact} />
+      <Section title={tr("metrics.usage")}>
+        {usage?.has_data ? <Usage usage={usage} /> : <p>{tr("metrics.usageNone")}</p>}
+      </Section>
+    </>
+  );
+}
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+const ANOMALY_NAMES: Partial<Record<string, MessageKey>> = {
+  precision: "metrics.anomaly.precision",
+  recall: "metrics.anomaly.recall",
+  f1: "metrics.anomaly.f1",
+  auc: "metrics.anomaly.auc",
+};
 
-  // Backend metric ids (mae_bdt, auc, precision…) never print raw.
-  const formatFairnessMetric = (metric: string) => {
-    const m = metric.toLowerCase();
-    if (m.includes("mae")) return tr("metrics.maeLong");
-    if (m.includes("rmse")) return tr("metrics.rmse");
-    if (m.includes("auc")) return tr("metrics.auc");
-    if (m.includes("precision")) return tr("metrics.precision");
-    if (m.includes("recall")) return tr("metrics.recall");
-    if (m === "f1") return tr("metrics.f1");
-    return metric;
+/** The three claims a reader should leave with, good and bad alike. */
+function Verdicts({ metrics }: { metrics: MetricsResponse }) {
+  const { lang, tr } = useLanguage();
+  const spending = metrics.forecast.find((row) => row.metric === "mae_bdt" && row.flow === "outflow");
+  const { fairness_summary: fairness, goal_backtest: goals } = metrics;
+  const count = (value: number) => formatNumber(value, lang);
+
+  return (
+    <Section title={tr("metrics.verdicts")}>
+      <ul className="space-y-3">
+        {spending?.improvement_pct != null && (
+          <Verdict met={spending.improvement_pct > 0}>
+            {tr("metrics.verdict.forecast", { percent: count(spending.improvement_pct) })}
+          </Verdict>
+        )}
+        {fairness && (
+          <Verdict met={fairness.target_met}>
+            {tr("metrics.verdict.fairness", {
+              rows: count(fairness.rows),
+              outside: count(fairness.rows_outside_target),
+              target: count(fairness.target_gap_pct),
+            })}
+          </Verdict>
+        )}
+        {goals && (
+          <Verdict met={beatsChance(goals)}>
+            {tr("metrics.verdict.goals", {
+              plans: count(goals.plans),
+              recommended: count(goals.recommended),
+              reached: count(goals.reached),
+              missed: count(goals.reachable - goals.reached),
+            })}
+          </Verdict>
+        )}
+      </ul>
+    </Section>
+  );
+}
+
+function Verdict({ met, children }: { met: boolean; children: ReactNode }) {
+  const { tr } = useLanguage();
+  return (
+    <li className={`border-l-4 pl-3 ${met ? "border-accent" : "border-alert"}`}>
+      <strong className={`block text-sm ${met ? "text-accent" : "text-alert"}`}>
+        {tr(met ? "metrics.met" : "metrics.missed")}
+      </strong>
+      {children}
+    </li>
+  );
+}
+
+const CELL = "py-2 pl-4 text-right whitespace-nowrap";
+const HEAD = "text-sm font-semibold text-muted";
+
+function ComparisonTable({ rows, name }: { rows: ModelMetric[]; name: (row: ModelMetric) => string }) {
+  const { lang, tr } = useLanguage();
+  const show = (metric: string, value: number | null) => {
+    if (value === null) return "—";
+    if (metric.endsWith("_bdt")) return formatBDT(value, lang);
+    return metric === "auc" ? formatNumber(value, lang, 2) : formatPercent(value, lang);
   };
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full">
+        <thead>
+          <tr className="border-b border-ink">
+            <th scope="col" className={`py-2 text-left ${HEAD}`}>
+              {tr("metrics.measure")}
+            </th>
+            <th scope="col" className={`${CELL} ${HEAD}`}>
+              {tr("metrics.model")}
+            </th>
+            <th scope="col" className={`${CELL} ${HEAD}`}>
+              {tr("metrics.baseline")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.metric}/${row.flow}`} className="border-b border-rule">
+              <th scope="row" className="py-2 text-left font-normal">
+                {name(row)}
+              </th>
+              <td className={`${CELL} font-semibold`}>{show(row.metric, row.value)}</td>
+              <td className={CELL}>{show(row.metric, row.baseline_value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-  // Counts are said as "25 out of 100", never a bare 25.05% or 0.8375.
-  const formatOutOf100 = (val: number) => {
-    const n = val > 1 ? Math.round(val) : Math.round(val * 100);
-    return lang === "bn"
-      ? `${tr("metrics.outOf100")} ${formatDigits(String(n), lang)}টি`
-      : `${n} ${tr("metrics.outOf100")}`;
-  };
+function RangeResult({ range }: { range: RangeMetrics }) {
+  const { lang, tr } = useLanguage();
+  const versus = (value: string, note: string) => (
+    <>
+      {value}
+      <span className="block text-sm font-normal text-muted">{note}</span>
+    </>
+  );
+  const percent = (value: number) => formatPercent(value, lang, 1);
+  return (
+    <>
+      <Ledger>
+        <LedgerRow
+          label={tr("metrics.rangeCovered")}
+          value={versus(percent(range.coverage_pct), tr("metrics.target", { value: percent(range.target_coverage_pct) }))}
+        />
+        <LedgerRow
+          label={tr("metrics.rangeFloor")}
+          value={versus(
+            percent(range.floor_held_pct),
+            tr("metrics.target", { value: percent(range.target_floor_held_pct) }),
+          )}
+        />
+        <LedgerRow
+          label={tr("metrics.rangeWidth")}
+          value={versus(
+            formatBDT(range.median_width_bdt, lang),
+            tr("metrics.withoutModel", { value: formatBDT(range.simple_band_width_bdt, lang) }),
+          )}
+        />
+      </Ledger>
+      <p className="mt-3 text-sm text-muted">
+        {tr("metrics.rangeBasis", {
+          users: formatNumber(range.test_users, lang),
+          windows: formatNumber(range.windows, lang),
+        })}
+      </p>
+    </>
+  );
+}
 
-  const formatMetricVal = (metric: string, val: number) => {    if (metric.includes("bdt")) {
-      return formatBDT(val, lang);
-    }
-    if (
-      metric.includes("pct") ||
-      metric === "precision" ||
-      metric === "recall" ||
-      metric === "auc" ||
-      metric === "f1"
-    ) {
-      return formatOutOf100(val);
-    }
-    return formatDigits(val.toFixed(2), lang);
-  };
-
-  const getFlowLabel = (idx: number) => {
-    if (idx === 0 || idx === 1) return tr("metrics.inflow");
-    if (idx === 2 || idx === 3) return tr("metrics.outflow");
-    return tr("metrics.net");
-  };
-
-  const maeForecastRows = (data?.forecast || []).filter((f) => f.metric === "mae_bdt");
+function Fairness({ summary, rows }: { summary: FairnessSummary; rows: FairnessRow[] }) {
+  const { lang, tr } = useLanguage();
+  const [onlyOutside, setOnlyOutside] = useState(false);
+  const isOutside = (row: FairnessRow) => Math.abs(row.relative_gap_pct) > summary.target_gap_pct;
+  const shown = onlyOutside ? rows.filter(isOutside) : rows;
 
   return (
     <>
-      <TopBar />
-      <main className="space-y-6">
-        <header className="border-b border-rule pb-4 space-y-2">
-          <div className="text-xs font-mono text-ink-muted uppercase tracking-wider flex items-center gap-2">
-            <span>{tr("metrics.headerTag")}</span>
-          </div>
-          <h1 className="font-serif-bn font-bold text-3xl md:text-4xl text-ink tracking-tight">
-            {tr("metrics.title")}
-          </h1>
-          <p className="text-base text-ink-muted leading-relaxed font-hind">
-            {tr("metrics.subtitle")}
-          </p>
-        </header>
-
-        <NotADecisionBanner />
-
-        {loading && (
-          <div className="bg-surface/50 border-t border-b border-rule p-8 text-center">
-            <p className="font-mono text-sm text-ink-muted animate-pulse">
-              {tr("metrics.loading")}
-            </p>
-          </div>
-        )}
-
-        {error && !loading && (
-          <div className="bg-surface/50 border-l-2 border-brickRed border-t border-b border-r border-rule p-5 space-y-2">
-            <p className="font-mono text-sm text-brickRed">{tr("error.title")}</p>
-          </div>
-        )}
-
-        {data && !loading && (
-          <div className="space-y-8">
-            {/* ------------------------------------------------------------- */}
-            {/* EVIDENCE LAYER 1: Model Evaluation & Offline Accuracy          */}
-            {/* ------------------------------------------------------------- */}
-            <section className="space-y-4">
-              <div className="border-b-2 border-[#0054A6] pb-2 flex items-baseline justify-between">
-                <div>
-                  <div className="text-xs font-mono uppercase tracking-wider text-[#0054A6] font-bold">
-                    {lang === "bn" ? "প্রমাণ স্তর ১ • অফলাইন মূল্যায়ন" : "Evidence Layer 1 • Offline Benchmarks"}
-                  </div>
-                  <h2 className="font-serif-bn font-bold text-2xl text-[#1E1B16] m-0">
-                    {lang === "bn" ? "মডেল মূল্যায়ন ও অ্যালগরিদমিক নির্ভুলতা" : "Model Evaluation & Offline Accuracy"}
-                  </h2>
-                </div>
-                <Stamp variant="blue">{lang === "bn" ? "মেশিন লার্নিং" : "ML Models"}</Stamp>
-              </div>
-
-              {/* Forecast Model Evaluation */}
-              <div className="bg-surface-block/40 border border-rule rounded-[6px] p-5 md:p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-rule pb-2">
-                  <h3 className="font-serif-bn font-bold text-xl text-ink m-0">
-                    {tr("metrics.forecast")}
-                  </h3>
-                  <Stamp variant="blue">{tr("metrics.forecastBadge")}</Stamp>
-                </div>
-
-                <div className="space-y-4 font-hind text-sm">
-                  {maeForecastRows.map((row, idx) => (
-                    <div key={idx} className="border-b border-rule/60 pb-3 space-y-1.5 last:border-b-0 last:pb-0">
-                      <div className="flex items-baseline justify-between text-xs font-mono text-ink-muted uppercase">
-                        <span>{getFlowLabel(idx * 2)}</span>
-                        <span>{row.baseline_name ? `vs ${formatModelName(row.baseline_name, lang)}` : ""}</span>
-                      </div>
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-ink-muted">
-                          {formatModelName(row.model_name, lang)}
-                        </span>
-                        <span className="tab-leader" />
-                        <strong className="font-serif-bn text-ink text-base text-right tabular-nums">
-                          {tr("metrics.maeLong")} {formatBDT(row.value, lang)} {tr("common.taka")}
-                        </strong>
-                      </div>
-
-                      {row.baseline_value !== null && row.baseline_value !== undefined && (
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-ink-muted">
-                            {formatModelName(row.baseline_name, lang)}
-                          </span>
-                          <span className="tab-leader" />
-                          <strong className="font-serif-bn text-ink-muted text-base text-right tabular-nums">
-                            {tr("metrics.maeLong")} {formatBDT(row.baseline_value, lang)} {tr("common.taka")}
-                          </strong>
-                        </div>
-                      )}
-
-                      {row.improvement_pct !== null && row.improvement_pct !== undefined && (
-                        <div className="pt-1 flex items-baseline justify-between">
-                          <span className="font-bold text-ink font-serif-bn">
-                            {tr("metrics.improvement")}
-                          </span>
-                          <span className="tab-leader" />
-                          <span
-                            className={`font-serif-bn font-bold text-lg text-right tabular-nums ${
-                              row.improvement_pct >= 0 ? "text-[#0054A6]" : "text-brickRed"
-                            }`}
-                          >
-                            {row.improvement_pct >= 0 ? "+" : ""}
-                            {formatDigits(row.improvement_pct.toFixed(1), lang)}%
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Anomaly Detection Model Specs */}
-              <div className="bg-surface-block/40 border border-rule rounded-[6px] p-5 md:p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-rule pb-2">
-                  <h3 className="font-serif-bn font-bold text-lg text-ink m-0">
-                    {tr("metrics.anomaly")}
-                  </h3>
-                  <Stamp variant="muted">{tr("metrics.anomalyBadge")}</Stamp>
-                </div>
-                <p className="text-xs text-ink-muted font-hind leading-relaxed">
-                  {tr("metrics.anomalyDesc")}
-                </p>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 font-mono text-xs">
-                  {data.anomaly.map((anom, idx) => (
-                    <div
-                      key={idx}
-                      className="border border-rule rounded-[6px] p-2.5 bg-surface-white space-y-1"
-                    >
-                      <div className="text-[10px] text-ink-muted uppercase">
-                        {anom.metric === "precision"
-                          ? tr("metrics.precision")
-                          : anom.metric === "recall"
-                          ? tr("metrics.recall")
-                          : anom.metric === "f1"
-                          ? tr("metrics.f1")
-                          : anom.metric === "auc"
-                          ? tr("metrics.auc")
-                          : anom.metric}
-                      </div>
-                      <div className="font-serif-bn font-bold text-base text-ink text-right tabular-nums">
-                        {formatMetricVal(anom.metric, anom.value)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Consistency Model Specs */}
-              <div className="bg-surface-block/40 border border-rule rounded-[6px] p-5 md:p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-rule pb-2">
-                  <h3 className="font-serif-bn font-bold text-lg text-ink m-0">
-                    {tr("metrics.signal")}
-                  </h3>
-                  <Stamp variant="muted">{tr("signal.logisticRegression")}</Stamp>
-                </div>
-
-                {data.signal.filter((s) => s.metric === "auc").map((sig, idx) => (
-                  <div key={idx} className="space-y-2 font-hind text-sm">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-ink-muted">
-                        {tr("metrics.auc")} ({formatModelName(sig.model_name, lang)})
-                      </span>
-                      <span className="tab-leader" />
-                      <strong className="font-serif-bn text-ink text-base text-right tabular-nums">
-                        {formatDigits(sig.value.toFixed(4), lang)}
-                      </strong>
-                    </div>
-                    {sig.baseline_value !== null && sig.baseline_value !== undefined && (
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-ink-muted">
-                          {tr("metrics.baseline")} ({formatModelName(sig.baseline_name, lang)})
-                        </span>
-                        <span className="tab-leader" />
-                        <strong className="font-serif-bn text-ink-muted text-base text-right tabular-nums">
-                          {formatDigits(sig.baseline_value.toFixed(4), lang)}
-                        </strong>
-                      </div>
-                    )}
-                    {sig.improvement_pct !== null && sig.improvement_pct !== undefined && (
-                      <div className="pt-1 flex items-baseline justify-between">
-                        <span className="font-bold text-ink font-serif-bn">
-                          {tr("metrics.improvement")}
-                        </span>
-                        <span className="tab-leader" />
-                        <span className="font-serif-bn font-bold text-lg text-[#0054A6] text-right tabular-nums">
-                          +{formatDigits(sig.improvement_pct.toFixed(1), lang)}%
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* Fairness Audit Ledger Table */}
-              <div className="bg-surface-block/40 border border-rule rounded-[6px] p-4 md:p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 border-b border-rule pb-2">
-                  <h3 className="font-serif-bn font-bold text-xl text-ink m-0">
-                    {tr("metrics.fairnessTable")}
-                  </h3>
-                  <span className="text-xs font-mono text-ink-muted">
-                    {formatDigits(String(data.fairness.length), lang)} {lang === "bn" ? "টি অডিট রো" : "audit rows"}
-                  </span>
-                </div>
-                <p className="text-xs text-ink-muted font-hind leading-relaxed">
-                  {tr("metrics.fairnessDesc")}
-                </p>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="border-b border-rule text-[11px] font-mono text-ink-muted uppercase">
-                        <th className="py-2 pr-3 text-left">{tr("metrics.dimension")}</th>
-                        <th className="py-2 pr-3 text-left">{tr("metrics.group")}</th>
-                        <th className="py-2 pr-3 text-left">{tr("metrics.metric")}</th>
-                        <th className="py-2 pr-3 text-right">{tr("metrics.value")}</th>
-                        <th className="py-2 text-right">{tr("metrics.gap")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-rule/60 font-hind text-xs">
-                      {data.fairness.slice(0, 15).map((row, idx) => (
-                        <tr key={idx} className="hover:bg-surface-block/50">
-                          <td className="py-2 pr-3 font-mono text-ink-muted capitalize text-left">
-                            {row.dimension === "persona"
-                              ? (lang === "bn" ? "পেশা" : "Persona")
-                              : row.dimension === "district"
-                              ? (lang === "bn" ? "জেলা" : "District")
-                              : (lang === "bn" ? "আয়ের স্তর" : "Income")}
-                          </td>
-                          <td className="py-2 pr-3 font-bold text-ink capitalize text-left">
-                            {row.dimension === "persona"
-                              ? formatPersona(row.group, lang)
-                              : row.dimension === "district"
-                              ? formatDistrict(row.group, lang)
-                              : formatDigits(row.group, lang)}
-                          </td>
-                          <td className="py-2 pr-3 font-mono text-ink-muted text-[11px] text-left">
-                            {formatFairnessMetric(row.metric)}
-                          </td>
-                          <td className="py-2 pr-3 font-serif-bn font-bold text-ink text-right tabular-nums">
-                            {formatMetricVal(row.metric, row.value)}
-                          </td>
-                          <td className="py-2 text-right font-serif-bn font-bold tabular-nums">
-                            <span
-                              className={
-                                row.relative_gap_pct >= 0 ? "text-[#0054A6]" : "text-brickRed"
-                              }
-                            >
-                              {row.relative_gap_pct >= 0 ? "+" : ""}
-                              {formatDigits(row.relative_gap_pct.toFixed(2), lang)}%
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {data.fairness.length > 15 && (
-                  <div className="text-center pt-2 border-t border-rule text-xs font-mono text-ink-muted">
-                    {lang === "bn"
-                      ? `... আরও ${formatDigits(String(data.fairness.length - 15), lang)} টি পরিমাপ অন্তর্ভুক্ত`
-                      : `... and ${data.fairness.length - 15} more audited slices`}
-                  </div>
-                )}
-                <div className="border-t border-rule/60 pt-3">
-                  <p className="text-xs text-ink-muted leading-relaxed font-hind italic">
-                    {tr("metrics.institutionalCaveat")}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* ------------------------------------------------------------- */}
-            {/* EVIDENCE LAYER 2: Product Interaction Data & Customer Impact    */}
-            {/* ------------------------------------------------------------- */}
-            <section className="space-y-4">
-              <div className="border-b-2 border-[#0054A6] pb-2 flex items-baseline justify-between">
-                <div>
-                  <div className="text-xs font-mono uppercase tracking-wider text-[#0054A6] font-bold">
-                    {lang === "bn" ? "প্রমাণ স্তর ২ • লাইভ টেলিমেট্রি" : "Evidence Layer 2 • Live Telemetry"}
-                  </div>
-                  <h2 className="font-serif-bn font-bold text-2xl text-[#1E1B16] m-0">
-                    {lang === "bn" ? "গ্রাহক ব্যবহারের বাস্তব প্রভাব ও পরিমাপ" : "Product Interaction Data & Customer Impact"}
-                  </h2>
-                </div>
-                <Stamp variant="blue">{lang === "bn" ? "বাস্তব ব্যবহার" : "Product Telemetry"}</Stamp>
-              </div>
-
-              <div className="bg-[#FFFFFF] border border-[#D8CFBB] rounded-[6px] p-5 md:p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D8CFBB] pb-3">
-                  <div>
-                    <h3 className="font-serif-bn font-bold text-lg text-[#1E1B16] m-0">
-                      {lang === "bn" ? "প্রকৃত ব্যবহারের খতিয়ান" : "Interaction Ledger"}
-                    </h3>
-                    <p className="text-xs text-[#6A6355] font-hind m-0">
-                      {lang === "bn"
-                        ? "অথেনটিকেটেড ব্যবহারকারীর সরাসরি কার্যকলাপ থেকে পরিমাপকৃত • কোনো কাল্পনিক পরিসংখ্যান নেই"
-                        : "Calculated strictly from authenticated user interaction events — Zero fabrication"}
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-mono text-[#0054A6] px-2 py-1 bg-[#F1F4F9] rounded border border-[#D8CFBB]">
-                    {data.customer_impact?.has_data
-                      ? (lang === "bn" ? "ডেটা উপলব্ধ" : "Data Available")
-                      : (lang === "bn" ? "কোনো ডেটা নেই" : "No Data")}
-                  </span>
-                </div>
-
-                {data.customer_impact && data.customer_impact.has_data ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-                    {/* Feedback Count & Helpful Rate */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "মতামত ও সহায়কতার হার" : "Feedback & Helpful Rate"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {data.customer_impact.helpful_feedback_rate_pct !== null
-                          ? `${formatDigits(data.customer_impact.helpful_feedback_rate_pct.toFixed(1), lang)}%`
-                          : "—"}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {formatInteger(data.customer_impact.helpful_responses, lang)}/
-                        {formatInteger(data.customer_impact.total_feedback, lang)}{" "}
-                        {lang === "bn" ? "সহায়ক" : "helpful"}
-                      </div>
-                    </div>
-
-                    {/* Understanding Rate */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "পরামর্শ বোঝার হার" : "Understanding Rate"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {data.customer_impact.understanding_rate_pct !== null
-                          ? `${formatDigits(data.customer_impact.understanding_rate_pct.toFixed(1), lang)}%`
-                          : "—"}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {formatInteger(data.customer_impact.understood_count, lang)}/
-                        {formatInteger(data.customer_impact.understanding_responses, lang)}{" "}
-                        {lang === "bn" ? "বুঝেছেন" : "understood"}
-                      </div>
-                    </div>
-
-                    {/* Recommendations Shown & Accepted */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "পরামর্শ গ্রহণ" : "Recommendations Accepted"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {formatInteger(data.customer_impact.recommendations_accepted, lang)}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {lang === "bn" ? "প্রদর্শিত:" : "Shown:"}{" "}
-                        {formatInteger(data.customer_impact.recommendations_shown, lang)}{" "}
-                        ({data.customer_impact.recommendation_acceptance_rate_pct !== null
-                          ? `${formatDigits(data.customer_impact.recommendation_acceptance_rate_pct.toFixed(1), lang)}%`
-                          : "—"})
-                      </div>
-                    </div>
-
-                    {/* Actions Completed & Completion Rate */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "পদক্ষেপ সম্পন্ন" : "Actions Completed"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#0054A6] tabular-nums">
-                        {formatInteger(data.customer_impact.actions_completed, lang)}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {lang === "bn" ? "সম্পন্নের হার:" : "Completion:"}{" "}
-                        {data.customer_impact.action_completion_rate_pct !== null
-                          ? `${formatDigits(data.customer_impact.action_completion_rate_pct.toFixed(1), lang)}%`
-                          : "—"}
-                      </div>
-                    </div>
-
-                    {/* Savings Plans Created */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "সঞ্চয় পরিকল্পনা তৈরি" : "Savings Plans Created"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {formatInteger(data.customer_impact.savings_plans_created, lang)}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {formatInteger(data.customer_impact.savings_plans_viewed, lang)}{" "}
-                        {lang === "bn" ? "বার দর্শন" : "views"}
-                      </div>
-                    </div>
-
-                    {/* Forecast Views */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "পূর্বাভাস দর্শন" : "Forecast Views"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {formatInteger(data.customer_impact.forecast_views, lang)}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {lang === "bn" ? "১৪ দিনের ক্যাশ-ফ্লো" : "14-day cash flow"}
-                      </div>
-                    </div>
-
-                    {/* Anomaly Views */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "ব্যয় অসঙ্গতি দর্শন" : "Anomaly Views"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {formatInteger(data.customer_impact.anomaly_views, lang)}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {lang === "bn" ? "অস্বাভাবিক লেনদেন চেক" : "High-fee & flagged items"}
-                      </div>
-                    </div>
-
-                    {/* Copilot Usage */}
-                    <div className="border border-[#D8CFBB] rounded-[6px] p-3.5 bg-[#F1F4F9] space-y-1">
-                      <div className="text-[11px] font-mono uppercase text-[#6A6355]">
-                        {lang === "bn" ? "কপাইলট ব্যবহার" : "Copilot Interactions"}
-                      </div>
-                      <div className="font-serif-bn font-bold text-xl text-[#1E1B16] tabular-nums">
-                        {formatInteger(data.customer_impact.copilot_usage, lang)}
-                      </div>
-                      <div className="text-xs text-[#6A6355] font-hind">
-                        {lang === "bn" ? "আর্থিক প্রশ্ন ও লক্ষ্য পার্স" : "Goal queries resolved"}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  /* Zero-Data Empty State */
-                  <div className="bg-[#F1F4F9] border border-[#D8CFBB] rounded-[6px] p-8 text-center space-y-2.5">
-                    <div className="w-10 h-10 mx-auto rounded-full bg-[#FFFFFF] border border-[#D8CFBB] flex items-center justify-center text-[#6A6355]">
-                      <span className="font-mono text-sm">Ø</span>
-                    </div>
-                    <h4 className="font-serif-bn font-bold text-lg text-[#1E1B16] m-0">
-                      {lang === "bn" ? "কোনো ইন্টারঅ্যাকশন ডেটা এখনো সংগৃহীত হয়নি" : "No interaction data collected yet"}
-                    </h4>
-                    <p className="text-xs text-[#6A6355] font-hind max-w-md mx-auto leading-relaxed">
-                      {lang === "bn"
-                        ? "বাস্তব ব্যবহারকারীরা যখন বিভিন্ন পরামর্শ গ্রহণ করবেন, সম্পন্ন করবেন এবং মতামত দেবেন—তখন এই মেট্রিকগুলো স্বয়ংক্রিয়ভাবে লাইভ আপডেট হবে।"
-                        : "Customer impact metrics update in real time as authenticated users interact with recommendations and submit feedback."}
-                    </p>
-                    <div className="pt-1">
-                      <span className="text-[11px] font-mono text-[#0054A6] uppercase tracking-wider">
-                        {lang === "bn" ? "• শূন্য পরিসংখ্যান নীতি (Zero Fabrication Policy)" : "• Zero Fabrication Enforced"}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* ------------------------------------------------------------- */}
-            {/* EVIDENCE LAYER 3: Simulation & Policy Context                 */}
-            {/* ------------------------------------------------------------- */}
-            <section className="space-y-4">
-              <div className="border-b-2 border-[#0054A6] pb-2 flex items-baseline justify-between">
-                <div>
-                  <div className="text-xs font-mono uppercase tracking-wider text-[#0054A6] font-bold">
-                    {lang === "bn" ? "প্রমাণ স্তর ৩ • নীতিগত সিমুলেশন" : "Evidence Layer 3 • Policy Simulation"}
-                  </div>
-                  <h2 className="font-serif-bn font-bold text-2xl text-[#1E1B16] m-0">
-                    {lang === "bn" ? "সিমুলেশন ও নীতিগত প্রেক্ষাপট (কাউন্টারফ্যাকচুয়াল)" : "Simulation & Policy Context (Counterfactual)"}
-                  </h2>
-                </div>
-                <Stamp variant="muted">{lang === "bn" ? "সিমুলেশন" : "Simulation"}</Stamp>
-              </div>
-
-              {data.impact && data.impact.length > 0 && (
-                <div className="bg-surface-block/40 border border-rule rounded-[6px] p-5 md:p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-rule pb-2">
-                    <h3 className="font-serif-bn font-bold text-lg text-ink m-0">
-                      {tr("metrics.impactTitle")}
-                    </h3>
-                    <Stamp variant="muted">{lang === "bn" ? "ফলাফল" : "Outcome"}</Stamp>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
-                    {data.impact
-                      .filter((imp) => imp.metric === "avg_potential_fee_saving_bdt_per_month" || imp.metric === "observed_shortfall_days_per_month" || imp.metric === "requests")
-                      .map((imp, idx) => (
-                        <div key={idx} className="border border-rule rounded-[6px] p-3 bg-surface-white space-y-1">
-                          <div className="text-[10px] text-ink-muted uppercase">
-                            {imp.metric === "avg_potential_fee_saving_bdt_per_month"
-                              ? (lang === "bn" ? "মাসে বাঁচতে পারে এমন ফি" : "Fee you could save a month")
-                              : imp.metric === "observed_shortfall_days_per_month"
-                              ? (lang === "bn" ? "মাসে টানের দিন" : "Tight days a month")
-                              : (lang === "bn" ? "উত্তর দেওয়া প্রশ্ন" : "Questions answered")}
-                          </div>
-                          <div className="font-serif-bn font-bold text-base text-ink text-right tabular-nums">
-                            {imp.metric.includes("bdt")
-                              ? <>{formatBDT(imp.value, lang)} {tr("common.taka")}</>
-                              : imp.metric === "observed_shortfall_days_per_month"
-                              ? <>{formatDigits(imp.value.toFixed(1), lang)} {tr("spending.daysUnit")}</>
-                              : <>{formatInteger(Math.round(imp.value), lang)} {tr("metrics.requestsUnit")}</>}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-
-                  {/* Macroeconomic Context Line (1 Oct 2026 Bangladesh Bank Reform) */}
-                  <div className="border-t border-rule/60 pt-3">
-                    <p className="text-xs text-ink-muted leading-relaxed font-hind">
-                      {tr("metrics.macroContext")}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            {/* Notes & Caveats */}
-            {data.notes && data.notes.length > 0 && (
-              <div className="border-t border-rule pt-4 space-y-2">
-                <h4 className="text-xs font-mono text-ink-muted uppercase tracking-wider">
-                  {tr("metrics.notesTitle")}
-                </h4>
-                <ul className="space-y-1 text-xs text-ink-muted font-hind list-disc list-inside leading-relaxed">
-                  {data.notes.map((note, idx) => (
-                    <li key={idx}>{note}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </main>
+      <p>
+        {tr("metrics.fairnessBody", {
+          target: formatNumber(summary.target_gap_pct, lang),
+          worst: formatNumber(summary.worst_gap_pct, lang),
+          excluded: formatNumber(summary.excluded_groups, lang),
+          min: formatNumber(summary.min_users_per_group ?? 0, lang),
+        })}
+      </p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-5 accent-accent"
+            checked={onlyOutside}
+            onChange={(event) => setOnlyOutside(event.target.checked)}
+          />
+          {tr("metrics.onlyOutside")}
+        </label>
+        <p role="status" className="text-sm text-muted">
+          {tr("metrics.showing", { shown: formatNumber(shown.length, lang), total: formatNumber(rows.length, lang) })}
+        </p>
+      </div>
+      <div
+        tabIndex={0}
+        role="group"
+        aria-label={tr("metrics.fairness")}
+        className="mt-2 max-h-[32rem] overflow-auto border-y border-rule"
+      >
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-white">
+            <tr className="border-b border-ink">
+              <th scope="col" className={`py-2 text-left ${HEAD}`}>
+                {tr("metrics.group")}
+              </th>
+              <th scope="col" className={`py-2 pl-4 text-left ${HEAD}`}>
+                {tr("metrics.measure")}
+              </th>
+              <th scope="col" className={`${CELL} ${HEAD}`}>
+                {tr("metrics.value")}
+              </th>
+              <th scope="col" className={`${CELL} ${HEAD}`}>
+                {tr("metrics.gap")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((row) => (
+              <tr key={`${row.dimension}/${row.group}/${row.metric}/${row.band}`} className="border-b border-rule">
+                <th scope="row" className="py-2 text-left font-normal">
+                  {groupName(row.dimension, row.group, lang)}
+                </th>
+                <td className="min-w-40 py-2 pl-4">
+                  {fairnessMetricName(row.metric, lang)}
+                  {row.band && `: ${bandName(row.band, lang)}`}
+                </td>
+                <td className={CELL}>
+                  {row.metric.endsWith("_bdt") ? formatBDT(row.value, lang) : formatPercent(row.value, lang, 1)}
+                </td>
+                <td className={CELL}>
+                  {formatPercent(row.relative_gap_pct, lang, 1)}
+                  {isOutside(row) && <strong className="block text-xs text-alert">{tr("metrics.outside")}</strong>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
+  );
+}
+
+/** A planner that said yes at random would be right as often as goals are within reach. */
+function beatsChance({ plans, reachable, recommended, reached }: GoalBacktest) {
+  return reached * plans > reachable * recommended;
+}
+
+function Goals({ goals }: { goals: GoalBacktest }) {
+  const { lang, tr } = useLanguage();
+  const result = (recommended: number, reached: number) =>
+    tr("metrics.goalsRow", { recommended: formatNumber(recommended, lang), reached: formatNumber(reached, lang) });
+  return (
+    <>
+      <Ledger>
+        <LedgerRow
+          label={tr("metrics.goalsReachable")}
+          value={tr("metrics.goalsReachableRow", {
+            plans: formatNumber(goals.plans, lang),
+            reachable: formatNumber(goals.reachable, lang),
+          })}
+        />
+        <LedgerRow label={tr("metrics.goalsPlanner")} value={result(goals.recommended, goals.reached)} />
+        <LedgerRow label={tr("metrics.goalsNaive")} value={result(goals.naive_recommended, goals.naive_reached)} />
+      </Ledger>
+      <p className="mt-4 text-sm text-muted">{tr("metrics.goalsBody")}</p>
+    </>
+  );
+}
+
+function Savings({ rows }: { rows: ModelMetric[] }) {
+  const { lang, tr } = useLanguage();
+  const amount = (metric: string) => rows.find((row) => row.metric === metric)?.value;
+  const full = amount("avg_potential_fee_saving_bdt_per_month");
+  const low = amount("avg_assumed_fee_saving_low_bdt_per_month");
+  const high = amount("avg_assumed_fee_saving_high_bdt_per_month");
+  if (full === undefined || low === undefined || high === undefined) return null;
+  return (
+    <Section title={tr("metrics.savings")}>
+      <p>
+        {tr("metrics.savingsBody", {
+          full: formatBDT(full, lang),
+          low: formatBDT(low, lang),
+          high: formatBDT(high, lang),
+        })}
+      </p>
+    </Section>
+  );
+}
+
+function Usage({ usage }: { usage: CustomerImpactSummary }) {
+  const { lang, tr } = useLanguage();
+  const outOf = (count: number, total: number) =>
+    tr("metrics.usage.outOf", { count: formatNumber(count, lang), total: formatNumber(total, lang) });
+  return (
+    <Ledger>
+      <LedgerRow label={tr("metrics.usage.helpful")} value={outOf(usage.helpful_responses, usage.total_feedback)} />
+      <LedgerRow
+        label={tr("metrics.usage.understood")}
+        value={outOf(usage.understood_count, usage.understanding_responses)}
+      />
+      <LedgerRow
+        label={tr("metrics.usage.accepted")}
+        value={outOf(usage.recommendations_accepted, usage.recommendations_shown)}
+      />
+      <LedgerRow label={tr("metrics.usage.completed")} value={formatNumber(usage.actions_completed, lang)} />
+      <LedgerRow label={tr("metrics.usage.plans")} value={formatNumber(usage.savings_plans_created, lang)} />
+      <LedgerRow label={tr("metrics.usage.forecasts")} value={formatNumber(usage.forecast_views, lang)} />
+    </Ledger>
   );
 }
