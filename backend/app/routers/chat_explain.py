@@ -19,15 +19,14 @@ Security properties this router is responsible for:
 * the client's ``intent`` hint is **ignored** -- the server always classifies for
   itself, because trusting a client-supplied intent is how a prompt-injection
   attempt would get to choose its own context;
-* the message is length-bounded by the schema and rate-limited per token;
+* the message is length-bounded by the schema and rate-limited per client;
 * nothing user-written is logged.
 """
 from __future__ import annotations
 
-import time
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from backend.genai import explain as genai_explain
 from backend.genai import fallback
@@ -35,37 +34,14 @@ from backend.genai import intent as genai_intent
 
 from ..config import Settings, get_settings
 from ..deps import CurrentUser
+from ..rate_limit import chat_limiter
 from ..schemas import ExplainRequest, ExplainResponse, Provenance
 from ..services import explain_service
 
 router = APIRouter(tags=["chat-explain"])
 
-#: Fixed-window rate limit per authenticated user. Generous enough for the
-#: demo conversation, low enough that a stuck client cannot burn the API key.
-RATE_LIMIT_REQUESTS = 20
-RATE_LIMIT_WINDOW_SECONDS = 60.0
 
-#: In-process counters: {user_id: (window_start, count)}. A single-worker demo
-#: does not need Redis; a multi-worker deploy would move this to the edge.
-_HITS: dict[str, tuple[float, int]] = {}
-
-
-def _check_rate_limit(user_id: str) -> None:
-    """Reject a caller sending far more than a conversation needs."""
-    now = time.monotonic()
-    start, count = _HITS.get(user_id, (0.0, 0))
-    if now - start > RATE_LIMIT_WINDOW_SECONDS:
-        start, count = now, 0
-    count += 1
-    _HITS[user_id] = (start, count)
-    if count > RATE_LIMIT_REQUESTS:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="too many questions, please wait a moment",
-        )
-
-
-def _provenance(outcome: Any, intent: str, language: str = "bn") -> Provenance:
+def _provenance(outcome: Any, language: str) -> Provenance:
     """Prediction / Assumption / Explanation for the answer card itself."""
     source = "llm" if outcome.used_llm else "template"
     if language == "bn":
@@ -89,9 +65,27 @@ def _provenance(outcome: Any, intent: str, language: str = "bn") -> Provenance:
     )
 
 
+def _missing_goal_provenance(language: str) -> Provenance:
+    """Why the assistant asked back instead of answering."""
+    if language == "bn":
+        return Provenance(
+            prediction="হিসাবের আগে আরও একটি তথ্য দরকার।",
+            assumption="লক্ষ্যের টাকা ও সময়, দুটোই আপনার লেখা থেকে নেওয়া হয়।",
+            explanation="অনুমান করা সংখ্যা দিয়ে কখনো পরিকল্পনা করা হয় না।",
+            source="rule",
+        )
+    return Provenance(
+        prediction="I need one more detail before solving the plan.",
+        assumption="A goal amount and a horizon, both read from your message.",
+        explanation="The solver never runs on a guessed number.",
+        source="rule",
+    )
+
+
 @router.post(
     "/chat-explain",
     response_model=ExplainResponse,
+    dependencies=[Depends(chat_limiter)],
     summary="Explain my money in Bangla or English",
 )
 def chat_explain(
@@ -100,7 +94,6 @@ def chat_explain(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ExplainResponse:
     """Answer one whitelisted question about the caller's own money."""
-    _check_rate_limit(user_id)
     language = body.language
 
     # The server always classifies; ``body.intent`` is a UI hint only. The LLM
@@ -125,7 +118,7 @@ def chat_explain(
             bullets_en=outcome.bullets_en,
             source="template",
             blocked=False,
-            provenance=_provenance(outcome, "unknown"),
+            provenance=_provenance(outcome, language),
         )
 
     goal_bdt: float | None = None
@@ -146,12 +139,7 @@ def chat_explain(
                 bullets_en=list(en.bullets),
                 source="template",
                 blocked=False,
-                provenance=Provenance(
-                    prediction="I need one more detail before solving the plan.",
-                    assumption="A goal amount and a horizon, both read from your message.",
-                    explanation="The solver never runs on a guessed number.",
-                    source="rule",
-                ),
+                provenance=_missing_goal_provenance(language),
             )
         goal_bdt, months = goal.goal_bdt, goal.months
     elif intent == "tradeoffs":
@@ -166,7 +154,6 @@ def chat_explain(
         db_path=settings.db_path,
         goal_bdt=goal_bdt,
         months=months,
-        language=language,
     )
     outcome = genai_explain.verbalize(
         intent,
@@ -183,6 +170,6 @@ def chat_explain(
         bullets_en=outcome.bullets_en,
         source=outcome.source,  # type: ignore[arg-type]  # "template" | "llm"
         blocked=outcome.blocked,
-        provenance=_provenance(outcome, intent, language=language),
+        provenance=_provenance(outcome, language),
     )
 

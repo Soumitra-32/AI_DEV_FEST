@@ -85,6 +85,8 @@ def test_health_reports_ok_with_dataset_counts(client: TestClient) -> None:
     assert body["database"]["users"] > 0
     assert body["database"]["transactions"] > 0
     assert body["database"]["generated_at"]
+    # The endpoint is public, so the server's file layout stays out of it.
+    assert "path" not in body["database"]
 
 
 def test_health_exposes_the_feature_flags(client: TestClient) -> None:
@@ -95,7 +97,6 @@ def test_health_exposes_the_feature_flags(client: TestClient) -> None:
         "anomalies",
         "signal",
         "tips",
-        "voice",
         "llm",
     } <= set(features)
     assert all(isinstance(value, bool) for value in features.values())
@@ -123,6 +124,11 @@ def test_identity_requires_a_token(client: TestClient) -> None:
 
 def test_identity_rejects_a_wrong_token(client: TestClient) -> None:
     assert client.get("/me", headers={"X-Demo-Token": "not-the-token"}).status_code == 403
+
+
+def test_a_non_ascii_token_is_refused_not_a_server_error(client: TestClient) -> None:
+    response = client.get("/me", headers={"X-Demo-Token": "é".encode("latin-1")})
+    assert response.status_code == 403
 
 
 def test_identity_returns_the_user_behind_the_token(client: TestClient) -> None:
@@ -227,7 +233,8 @@ def test_future_responses_can_be_constructed() -> None:
         feasible=True,
         required_monthly_bdt=5000,
         forecasted_surplus_bdt=8600,
-        safety_buffer_bdt=1200,
+        safety_buffer_bdt=7200,
+        buffer_monthly_bdt=1200,
         feasible_monthly_bdt=7400,
         do_nothing={"description": "no change", "estimated_cost_bdt": 1920, "horizon_months": 6},
         provenance=Provenance(prediction="p", assumption="a", explanation="e"),

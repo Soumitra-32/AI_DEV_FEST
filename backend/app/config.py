@@ -28,7 +28,6 @@ class Settings(BaseSettings):
 
     app_name: str = "Shonchoy Copilot API"
     api_version: str = "0.7.0"
-    port: int = 8000
 
     # --- demo auth: the token decides the user, never the request body ---
     demo_auth_token: str = "change-me"
@@ -40,7 +39,10 @@ class Settings(BaseSettings):
     database_path: str = str(DEFAULT_DATABASE)
 
     # --- web ---
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,*"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Read the client address from X-Forwarded-For. Only correct behind a proxy
+    # that sets it (Render does); anywhere else a caller could forge it.
+    trust_proxy_headers: bool = False
 
     # --- LLM (Phase 4; the template fallback works without a key) ---
     # One primary key plus two backups. They are tried in this order and the
@@ -51,7 +53,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
-    llm_timeout_seconds: float = 20.0
+    # Per provider. Someone is waiting for the answer, so one slow provider must
+    # leave room for the template answer to arrive.
+    llm_timeout_seconds: float = 8.0
     llm_backup_api_key_1: str = ""
     llm_backup_base_url_1: str = ""
     llm_backup_model_1: str = ""
@@ -59,17 +63,12 @@ class Settings(BaseSettings):
     llm_backup_base_url_2: str = ""
     llm_backup_model_2: str = ""
 
-    # Switch the LLM intent classifier (use 3) off to fall back to keyword
-    # classification only, without turning the whole explanation layer off.
-    feature_llm_intent: bool = True
-
     # --- feature flags: switch a module off without a redeploy ---
     feature_forecast: bool = True
     feature_savings_plan: bool = True
     feature_anomalies: bool = True
     feature_signal: bool = True
     feature_tips: bool = True
-    feature_voice: bool = True
     feature_llm: bool = True
     feature_metrics: bool = True
     feature_health_coach: bool = True
@@ -141,18 +140,6 @@ class Settings(BaseSettings):
 
         return bool(llm_client.enabled(self))
 
-    @property
-    def llm_intent_enabled(self) -> bool:
-        """The LLM intent classifier is separately switchable (use 3)."""
-        return bool(self.feature_llm and self.feature_llm_intent and self.llm_api_key)
-
-    @property
-    def llm_provider_count(self) -> int:
-        """How many keys are configured (1 primary + up to 2 backups)."""
-        from backend.genai import client as llm_client
-
-        return len(llm_client.providers_from_settings(self))
-
     def feature_flags(self) -> Dict[str, bool]:
         """Every switch the frontend is allowed to know about."""
         return {
@@ -166,7 +153,6 @@ class Settings(BaseSettings):
             "events": self.feature_events,
             "goal_templates": self.feature_goal_templates,
             "tips": self.feature_tips,
-            "voice": self.feature_voice,
             "llm": self.llm_enabled,
         }
 
@@ -175,4 +161,3 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Cached settings instance (FastAPI dependency)."""
     return Settings()
-

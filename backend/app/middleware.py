@@ -44,18 +44,23 @@ def add_request_logging(app: FastAPI, log_path: Path) -> None:
     @app.middleware("http")
     async def _log_request(request: Request, call_next):  # type: ignore[no-untyped-def]
         started = time.perf_counter()
-        response = await call_next(request)
-        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
-        record = {
-            "ts": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
-            "method": request.method,
-            "path": request.url.path,  # never the query string
-            "status": int(response.status_code),
-            "duration_ms": elapsed_ms,
-        }
-        logger.info(
-            "request method=%s path=%s status=%s ms=%s",
-            record["method"], record["path"], record["status"], record["duration_ms"],
-        )
-        _append(log_path, record)
-        return response
+        # A handler that raises becomes a 500 further out, past this middleware, so
+        # that is the status to log unless a response comes back.
+        status = 500
+        try:
+            response = await call_next(request)
+            status = int(response.status_code)
+            return response
+        finally:
+            record = {
+                "ts": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+                "method": request.method,
+                "path": request.url.path,  # never the query string
+                "status": status,
+                "duration_ms": round((time.perf_counter() - started) * 1000.0, 2),
+            }
+            logger.info(
+                "request method=%s path=%s status=%s ms=%s",
+                record["method"], record["path"], record["status"], record["duration_ms"],
+            )
+            _append(log_path, record)

@@ -28,6 +28,7 @@ from pydantic import TypeAdapter
 
 from ..config import Settings, get_settings
 from ..deps import CurrentUser
+from ..rate_limit import telemetry_limiter
 from ..schemas import ProductEventRequest, ProductEventResponse
 from ..services import feedback_service
 
@@ -39,6 +40,7 @@ _response_adapter = TypeAdapter(ProductEventResponse)
 @router.post(
     "/events",
     response_model=ProductEventResponse,
+    dependencies=[Depends(telemetry_limiter)],
     summary="Record a structured product event for customer-impact measurement",
 )
 def post_event(
@@ -65,7 +67,7 @@ def post_event(
     except OSError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"events store is not writable: {exc}",
+            detail="events store is not writable",
         ) from exc
 
     return _response_adapter.validate_python(

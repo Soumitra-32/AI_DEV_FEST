@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 
 from ..config import Settings, get_settings
 from ..deps import CurrentUser
+from ..rate_limit import telemetry_limiter
 from ..schemas import FeedbackRequest, FeedbackResponse
 from ..services import feedback_service
 
@@ -28,6 +29,7 @@ _response_adapter = TypeAdapter(FeedbackResponse)
 @router.post(
     "/feedback",
     response_model=FeedbackResponse,
+    dependencies=[Depends(telemetry_limiter)],
     summary="Record a 'was this helpful?' tap (no PII stored)",
 )
 def post_feedback(
@@ -60,7 +62,7 @@ def post_feedback(
     except OSError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"feedback store is not writable: {exc}",
+            detail="feedback store is not writable",
         ) from exc
     return _response_adapter.validate_python(
         {

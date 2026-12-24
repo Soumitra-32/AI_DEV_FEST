@@ -38,7 +38,18 @@ STORED_FIELDS: tuple[str, ...] = (
     "has_comment",
 )
 
-DEFAULT_CONTEXT_WINDOW_MINUTES = 1
+#: The stores are plain files read whole by ``/metrics``; past this size the
+#: instance is being flooded, and refusing beats filling the disk.
+MAX_STORE_BYTES = 10 * 1024 * 1024
+
+
+def _append_line(target: Path, payload: dict[str, Any]) -> None:
+    """Append one JSON line, raising ``OSError`` when the store is full."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and target.stat().st_size >= MAX_STORE_BYTES:
+        raise OSError(f"{target.name} reached its {MAX_STORE_BYTES} byte limit")
+    with target.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
 def respondent_token(user_id: str, salt: str) -> str:
@@ -100,9 +111,7 @@ def record(
         "recommendation_id": (str(recommendation_id)[:100] if recommendation_id else None),
         "has_comment": bool(comment and comment.strip()),
     }
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record_obj, ensure_ascii=False) + "\n")
+    _append_line(target, record_obj)
 
     logger.info(
         "feedback recorded: surface=%s helpful=%s respondent=%s",
@@ -129,7 +138,7 @@ def record(
             path=events_path,
             now=stamped,
         )
-    except Exception as exc:
+    except OSError as exc:
         logger.warning("could not record companion event for feedback: %s", exc)
 
     return record_obj
@@ -174,9 +183,7 @@ def record_event(
         "recommendation_id": (str(recommendation_id)[:100] if recommendation_id else None),
         "properties": sanitized,
     }
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record_obj, ensure_ascii=False) + "\n")
+    _append_line(target, record_obj)
 
     logger.info(
         "event recorded: type=%s feature=%s respondent=%s",

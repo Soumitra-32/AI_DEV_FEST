@@ -43,7 +43,9 @@ def current_user_id(
             detail="missing demo token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if not hmac.compare_digest(token, settings.demo_auth_token):
+    # Compared as bytes: ``compare_digest`` raises on non-ASCII text, which would
+    # turn a junk header into a 500 instead of a 403.
+    if not hmac.compare_digest(token.encode("utf-8"), settings.demo_auth_token.encode("utf-8")):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="invalid demo token",

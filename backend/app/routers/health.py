@@ -38,7 +38,7 @@ def _generation_meta(connection: sqlite3.Connection) -> Dict[str, str]:
 @router.get("/health", response_model=HealthResponse, summary="Service and dataset health")
 def health(settings: Annotated[Settings, Depends(get_settings)]) -> HealthResponse:
     """Public probe: reports the dataset size and which feature flags are on."""
-    database = DatabaseInfo(available=False, path=str(settings.db_path))
+    database = DatabaseInfo(available=False)
     overall = "degraded"
 
     if settings.db_path.exists():
@@ -49,7 +49,6 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> HealthRespon
             meta = _generation_meta(connection)
             database = DatabaseInfo(
                 available=True,
-                path=str(settings.db_path),
                 users=_count(connection, "users"),
                 transactions=_count(connection, "transactions"),
                 generated_at=meta.get("created_at"),

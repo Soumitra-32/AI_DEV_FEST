@@ -119,12 +119,6 @@ def test_the_pool_is_disabled_with_no_keys() -> None:
     assert llm_client.enabled(_bare_settings(llm_api_key="k", feature_llm=False)) is False
 
 
-def test_settings_report_how_many_keys_are_configured() -> None:
-    assert _bare_settings().llm_provider_count == 0
-    assert _pool_settings().llm_provider_count == 3
-    assert _bare_settings(llm_api_key="only-primary").llm_provider_count == 1
-
-
 def test_the_provider_label_never_contains_the_key() -> None:
     """Only the label reaches a log line, so it must be key-free."""
     provider = llm_client.providers_from_settings(_pool_settings())[0]
@@ -347,7 +341,7 @@ def test_the_pattern_share_is_the_real_measured_fraction(small_db) -> None:
     frame = explain_service._recent_transactions(small_db, DEMO_USER)
     spent = frame.loc[~frame["type"].eq("income")]
     cash = spent.loc[spent["channel"].eq("cash_out")]
-    pattern = explain_service._cashout_pattern(spent, cash)
+    pattern = explain_service._cashout_pattern(cash)
     if cash.empty:
         assert pattern["cash_out_count"] == 0
         return
