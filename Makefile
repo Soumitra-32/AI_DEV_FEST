@@ -1,24 +1,24 @@
-# Shonchoy Copilot — stub targets, filled in per phase.
-# Phase 0 only defines the target names; recipes come later.
+# Shonchoy Copilot — shortcuts for the commands in README.md.
 
 .PHONY: data seed train test api web deploy clean
 
-data:            ## Generate synthetic dataset (Phase 1)
+data:            ## Generate synthetic dataset
 	python backend/scripts/generate_data.py
 
-seed:            ## Seed the demo user "Rahim" (Phase 1)
+seed:            ## Seed the demo user "Rahim"
 	python backend/scripts/seed_demo_user.py
 
 train:           ## Train all models and write ml/artifacts/metrics.json
 	python backend/scripts/train_all.py
 
-test:            ## Run backend tests
+test:            ## Run backend and web tests
 	python -m pytest backend/tests -q
+	cd web && npm test
 
-api:             ## Start FastAPI server (Phase 2)
+api:             ## Start FastAPI server
 	python -m uvicorn backend.app.main:app --reload --port 8000
 
-web:             ## Start Next.js dev server (Phase 2)
+web:             ## Start Next.js dev server
 	cd web && npm run dev
 
 deploy:          ## Deploy (Vercel + Render) — see docs/DEPLOYMENT.md
