@@ -35,7 +35,6 @@ from sklearn.metrics import (
     brier_score_loss,
     roc_auc_score,
 )
-from sklearn.preprocessing import StandardScaler
 
 from backend.data import features as user_features
 
@@ -64,7 +63,7 @@ C_GRID: tuple[float, ...] = (0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0)
 #: from those probabilities, that distorted which people landed in which band.
 #: Left in the code as an explicit, documented opt-in rather than the default.
 PARAMS: dict[str, Any] = {
-    "C": 1.0,
+    "C": 0.1,
     "max_iter": 1000,
     "solver": "lbfgs",
 }
@@ -85,6 +84,67 @@ class SignalPrediction:
     band: str
     source: str
     factors: list[dict[str, Any]]
+
+
+#: Pay rhythms, by income days a month. People paid monthly split further by how
+#: steady the monthly amount is, because a salary and a remittance move differently.
+RHYTHMS = ("monthly_steady", "weekly", "most_days", "monthly_uneven")
+MONTHLY_MAX_DAYS = 2.5
+WEEKLY_MAX_DAYS = 6.5
+UNEVEN_INCOME_CV = 0.4
+
+
+#: Anything this module will accept as "one user's numbers". ``pd.Series`` is
+#: named explicitly because pandas does *not* register it as a ``Mapping``
+#: subclass -- it quacks like one (``row[name]``, ``row.get``), but the type
+#: checkers are right to refuse it. Without this union every call site would need
+#: a ``.to_dict()`` cast.
+RowLike = Union["pd.Series", Mapping[str, float]]
+
+
+def pay_rhythm(matrix: np.ndarray) -> np.ndarray:
+    """Index into :data:`RHYTHMS` for each row of :func:`build_matrix`."""
+    days = matrix[:, FEATURE_COLUMNS.index("income_days_per_month")]
+    uneven = matrix[:, FEATURE_COLUMNS.index("income_cv")] > UNEVEN_INCOME_CV
+    return np.select([(days <= MONTHLY_MAX_DAYS) & uneven, days <= MONTHLY_MAX_DAYS, days <= WEEKLY_MAX_DAYS], [3, 0, 1], 2)
+
+
+class RhythmScaler:
+    """Standardises each person against others paid at the same rhythm.
+
+    One scale for everybody read *how* people are paid as how consistent they
+    are: on 800 fresh people it called 54% of gig riders "Strong" and 10% of
+    salaried workers, although about as many of each really were stable. Rhythm
+    comes from the person's own transactions, never from their occupation.
+    """
+
+    #: Fewer training people than this in a rhythm: use everybody's scale.
+    MIN_PEOPLE = 20
+    #: Standard scores are capped, so one odd value cannot decide a level.
+    LIMIT = 4.0
+
+    def __init__(self) -> None:
+        self.mean = np.empty((0, 0))
+        self.spread = np.empty((0, 0))
+
+    def fit(self, matrix: np.ndarray) -> "RhythmScaler":
+        rhythm = pay_rhythm(matrix)
+        means, spreads = [], []
+        for index in range(len(RHYTHMS)):
+            rows = matrix[rhythm == index]
+            rows = rows if len(rows) >= self.MIN_PEOPLE else matrix
+            spread = rows.std(axis=0)
+            means.append(rows.mean(axis=0))
+            spreads.append(np.where(spread > 1e-9, spread, 1.0))
+        self.mean, self.spread = np.stack(means), np.stack(spreads)
+        return self
+
+    def transform(self, matrix: np.ndarray) -> np.ndarray:
+        rhythm = pay_rhythm(matrix)
+        return np.clip((matrix - self.mean[rhythm]) / self.spread[rhythm], -self.LIMIT, self.LIMIT)
+
+    def fit_transform(self, matrix: np.ndarray) -> np.ndarray:
+        return self.fit(matrix).transform(matrix)
 
 
 def build_matrix(features: pd.DataFrame) -> np.ndarray:
@@ -116,9 +176,10 @@ def _labeled(features: pd.DataFrame, labels: pd.DataFrame) -> pd.DataFrame:
     return merged
 
 
-def bands_from_meta(meta: Mapping[str, Any]) -> list[tuple[float, str]]:
-    """The cut-offs stored with the artifact, falling back to the defaults."""
-    raw = meta.get("bands")
+def bands_for(meta: Mapping[str, Any], row: RowLike) -> list[tuple[float, str]]:
+    """The cut-offs that apply to this person, falling back to the defaults."""
+    matrix = build_matrix(pd.DataFrame([feature_mapping(row)]))
+    raw = (meta.get("bands") or {}).get(RHYTHMS[int(pay_rhythm(matrix)[0])])
     if not raw:
         return list(DEFAULT_BANDS)
     return [(float(cutoff), str(name)) for cutoff, name in raw]
@@ -166,30 +227,32 @@ def _sign_conflicts(
     return conflicts
 
 
-def select_bands(
-    model: Any,
-    scaler: Any,
-    val_rows: pd.DataFrame,
-) -> list[tuple[float, str]]:
-    """Pick the two band cut-offs on the **validation** split.
-
-    H4 (ML audit): the cut-offs were hardcoded at 0.40 / 0.60 with no recorded
-    justification and were never checked against held-out data. They are now
-    placed at the validation terciles, which is what a *descriptive* three-way
-    band should do -- the model is not a classifier whose output should be forced
-    onto some external target prior, and a band nobody can fall into is useless.
-
-    Falls back to :data:`DEFAULT_BANDS` when validation is unusable.
-    """
-    if val_rows is None or val_rows.empty:
-        return list(DEFAULT_BANDS)
-    scores = model.predict_proba(scaler.transform(build_matrix(val_rows)))[:, 1]
+def _cutoffs(scores: np.ndarray) -> list[tuple[float, str]]:
+    """Cut-offs that put a third of ``scores`` in each band."""
     lower_q, upper_q = np.quantile(scores, [1 / 3, 2 / 3])
     lower = float(np.round(np.clip(lower_q, 0.05, 0.90), 2))
     upper = float(np.round(np.clip(upper_q, lower + 0.05, 0.95), 2))
-    if not (0.0 < lower < upper < 1.0):
-        return list(DEFAULT_BANDS)
     return [(lower, "Building"), (upper, "Steady")]
+
+
+def select_bands(model: Any, scaler: Any, rows: pd.DataFrame) -> dict[str, list[tuple[float, str]]]:
+    """The band cut-offs for each pay rhythm, at the thirds of ``rows``.
+
+    A level says how consistent someone is among people paid the way they are, so
+    each rhythm has its own cut-offs. ``rows`` are the training and validation
+    people together: validation alone holds about ten people in the smallest
+    rhythm. A rhythm still too small uses everybody's cut-offs.
+    """
+    if rows.empty:
+        return {name: list(DEFAULT_BANDS) for name in RHYTHMS}
+    matrix = build_matrix(rows)
+    scores = model.predict_proba(scaler.transform(matrix))[:, 1]
+    rhythm = pay_rhythm(matrix)
+    everyone = _cutoffs(scores)
+    return {
+        name: _cutoffs(scores[rhythm == index]) if (rhythm == index).sum() >= RhythmScaler.MIN_PEOPLE else everyone
+        for index, name in enumerate(RHYTHMS)
+    }
 
 
 def _select_c(
@@ -317,7 +380,7 @@ def train(
     if params:
         options.update(params)
 
-    scaler = StandardScaler()
+    scaler = RhythmScaler()
     matrix = scaler.fit_transform(build_matrix(train_rows))
 
     val_rows = _slice_split(frame, splits, "val") if splits is not None else frame.iloc[0:0]
@@ -342,12 +405,12 @@ def train(
     model.fit(matrix, train_rows[LABEL_COLUMN].to_numpy())
 
     if bands:
-        final_bands = list(bands)
+        final_bands = {name: list(bands) for name in RHYTHMS}
         bands_source = "explicit"
     else:
-        final_bands = select_bands(model, scaler, val_rows)
+        final_bands = select_bands(model, scaler, pd.concat([train_rows, val_rows]) if not val_rows.empty else val_rows)
         bands_source = (
-            "selected_on_val_terciles" if not val_rows.empty else "default_no_validation"
+            "train_and_val_thirds_per_rhythm" if not val_rows.empty else "default_no_validation"
         )
 
     artifact = Path(artifact_dir)
@@ -357,7 +420,10 @@ def train(
     info: dict[str, Any] = {
         "model_name": MODEL_NAME,
         "features": FEATURE_COLUMNS,
-        "bands": [[float(cutoff), name] for cutoff, name in final_bands],
+        "bands": {
+            rhythm: [[float(cutoff), name] for cutoff, name in cutoffs]
+            for rhythm, cutoffs in final_bands.items()
+        },
         "bands_source": bands_source,
         "C": chosen_c,
         "C_source": "selected_on_val" if c_search else "default",
@@ -533,14 +599,6 @@ def _shap(model: Any, scaled: np.ndarray) -> tuple[np.ndarray, float]:
 SHAP_METHOD = "exact_linear_decomposition"
 
 
-#: Anything this module will accept as "one user's numbers". ``pd.Series`` is
-#: named explicitly because pandas does *not* register it as a ``Mapping``
-#: subclass -- it quacks like one (``row[name]``, ``row.get``), but the type
-#: checkers are right to refuse it. Without this union every call site would need
-#: a ``.to_dict()`` cast.
-RowLike = Union["pd.Series", Mapping[str, float]]
-
-
 def feature_mapping(row: RowLike) -> dict[str, float]:
     """The model's own inputs from any row-like object, as ``{str: float}``.
 
@@ -645,7 +703,7 @@ def predict(
     if not is_plausible(feature_mapping(features.iloc[0])):
         return None
     model, scaler = loaded
-    bands = bands_from_meta(load_meta(artifact_dir))
+    bands = bands_for(load_meta(artifact_dir), features.iloc[0])
 
     probability = float(model.predict_proba(scaler.transform(build_matrix(features)))[0, 1])
     return SignalPrediction(
@@ -672,12 +730,15 @@ def predict_bands(
     if loaded is None or features is None or features.empty:
         return None
     model, scaler = loaded
-    bands = bands_from_meta(load_meta(artifact_dir))
+    meta = load_meta(artifact_dir)
     probabilities = model.predict_proba(scaler.transform(build_matrix(features)))[:, 1]
     return pd.DataFrame(
         {
             "probability": [float(value) for value in probabilities],
-            "band": [band_for(value, bands) for value in probabilities],
+            "band": [
+                band_for(value, bands_for(meta, row))
+                for value, (_, row) in zip(probabilities, features.iterrows())
+            ],
         },
         index=features.index,
     )

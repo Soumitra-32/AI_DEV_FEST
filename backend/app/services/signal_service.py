@@ -211,7 +211,7 @@ def build_signal(
         if loaded is not None:
             model, scaler = loaded
             shap = ml_signal.shap_explanation(
-                model, scaler, row, bands=ml_signal.bands_from_meta(meta)
+                model, scaler, row, bands=ml_signal.bands_for(meta, row)
             )
 
     # ``signal_meta.json`` is written by ``train()``, which fits on the train split
