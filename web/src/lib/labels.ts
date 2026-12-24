@@ -58,11 +58,10 @@ const INCOME_BANDS: Names = {
 };
 
 const FAIRNESS_METRICS: Names = {
-  mae_inflow_bdt: ["আসা টাকার অনুমানে ভুল", "Error in money in"],
-  mae_outflow_bdt: ["যাওয়া টাকার অনুমানে ভুল", "Error in money out"],
-  mae_net_bdt: ["পার্থক্যের অনুমানে ভুল", "Error in net"],
+  error_share_inflow_pct: ["আসা টাকার অনুমানে ভুল", "Error in money in"],
+  error_share_outflow_pct: ["যাওয়া টাকার অনুমানে ভুল", "Error in money out"],
+  error_share_net_pct: ["পার্থক্যের অনুমানে ভুল", "Error in net"],
   anomaly_flag_rate_pct: ["অস্বাভাবিক বলে ধরা", "Payments flagged"],
-  anomaly_label_rate_pct: ["সত্যিই অস্বাভাবিক", "Payments truly unusual"],
   band_share_pct: ["ধারাবাহিকতার ধাপে মানুষ", "People at this consistency level"],
 };
 
@@ -104,6 +103,25 @@ const FORECAST_FEATURES: Names = {
   roll_28_cash_out_bdt: ["শেষ ২৮ দিনের ক্যাশ-আউট", "Cash-outs over 28 days"],
   days_since_cash_out: ["শেষ ক্যাশ-আউটের পর কত দিন", "Days since the last cash-out"],
   balance_end_bdt: ["এখনকার ব্যালেন্স", "Current balance"],
+  same_dates_last_month_inflow: ["গত মাসের একই তারিখের আয়", "Income on the same dates last month"],
+  same_dates_last_month_outflow: ["গত মাসের একই তারিখের খরচ", "Spending on the same dates last month"],
+  same_dates_last_month_net: ["গত মাসের একই তারিখের পার্থক্য", "Net on the same dates last month"],
+  same_dates_avg_inflow: ["আগের মাসগুলোর একই তারিখের আয়", "Income on the same dates in past months"],
+  same_dates_avg_outflow: ["আগের মাসগুলোর একই তারিখের খরচ", "Spending on the same dates in past months"],
+  same_dates_avg_net: ["আগের মাসগুলোর একই তারিখের পার্থক্য", "Net on the same dates in past months"],
+  four_weeks_ago_inflow: ["চার সপ্তাহ আগের আয়", "Income four weeks ago"],
+  four_weeks_ago_outflow: ["চার সপ্তাহ আগের খরচ", "Spending four weeks ago"],
+  four_weeks_ago_net: ["চার সপ্তাহ আগের পার্থক্য", "Net four weeks ago"],
+  long_run_inflow: ["অনেক দিনের গড় আয়", "Income on a long-run average day"],
+  long_run_outflow: ["অনেক দিনের গড় খরচ", "Spending on a long-run average day"],
+  long_run_net: ["অনেক দিনের গড় পার্থক্য", "Net on a long-run average day"],
+  today_inflow: ["শেষ দিনের আয়", "Income on the latest day"],
+  today_outflow: ["শেষ দিনের খরচ", "Spending on the latest day"],
+  today_net: ["শেষ দিনের পার্থক্য", "Net on the latest day"],
+  days_since_income: ["শেষ আয়ের পর কত দিন", "Days since the last income"],
+  income_days_28: ["শেষ ২৮ দিনে আয়ের দিন", "Days with income in the last 28"],
+  month_end_days_next_14: ["সামনের দুই সপ্তাহে মাস শেষের দিন", "Month-end days in the next two weeks"],
+  month_start_next_14: ["সামনের দুই সপ্তাহে নতুন মাস শুরু", "A new month starting in the next two weeks"],
 };
 
 const BANDS: Record<HealthBand | ConsistencyBand, readonly [string, string]> = {
@@ -120,11 +138,20 @@ function named(names: Names) {
 
 export const channelName = named(CHANNELS);
 export const categoryName = named(CATEGORIES);
+/** The parts of the income bar: the spending categories, and what happens to the rest. */
+export const incomePartName = named({
+  ...CATEGORIES,
+  rest: ["বাকি সব খরচ", "Other spending"],
+  fees: ["ফি", "Fees"],
+  left: ["হাতে রইল", "Left over"],
+});
 export const forecastFeatureName = named(FORECAST_FEATURES);
 export const fairnessMetricName = named(FAIRNESS_METRICS);
 export const bandName = named(BANDS);
+export const personaName = named(PERSONAS);
+export const districtName = named(DISTRICTS);
 
-const GROUPS = { persona: named(PERSONAS), district: named(DISTRICTS), income_band: named(INCOME_BANDS) };
+const GROUPS = { persona: personaName, district: districtName, income_band: named(INCOME_BANDS) };
 
 export function groupName(dimension: keyof typeof GROUPS, group: string, lang: Lang): string {
   return GROUPS[dimension](group, lang);

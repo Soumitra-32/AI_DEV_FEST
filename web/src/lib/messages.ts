@@ -15,7 +15,8 @@ export const messages = {
     "এটি শুধু তথ্য। এটি কোনো ঋণ বা আর্থিক সিদ্ধান্ত নয়, আর এই অ্যাপ কোনো টাকা সরায় না।",
     "This is information only. It is not a loan or financial decision, and this app never moves money.",
   ],
-  "language.label": ["ভাষা", "Language"],
+  "theme.dark": ["গাঢ় রঙে দেখুন", "Switch to dark colours"],
+  "theme.light": ["হালকা রঙে দেখুন", "Switch to light colours"],
 
   "nav.label": ["প্রধান মেনু", "Main menu"],
   "nav.home": ["হোম", "Home"],
@@ -37,7 +38,6 @@ export const messages = {
   "state.retry": ["আবার চেষ্টা করুন", "Try again"],
   "state.undo": ["ফিরিয়ে আনুন", "Undo"],
 
-
   "why.title": ["হিসাবটা কীভাবে হলো", "How this was worked out"],
   "why.assumed": ["যা ধরে নিয়েছি", "What we assumed"],
   "why.reason": ["কারণ", "Why"],
@@ -54,24 +54,39 @@ export const messages = {
   ],
   "safe.lowest": ["সাবধানি হিসাবে সবচেয়ে কম ব্যালেন্স ({date})", "Lowest cautious balance ({date})"],
   "safe.lowestSingle": ["সবচেয়ে কম সম্ভাব্য ব্যালেন্স ({date})", "Lowest expected balance ({date})"],
-  "safe.buffer": ["নিরাপত্তার জন্য রাখা", "Kept as a safety buffer"],
-  "safe.result": ["খরচ করতে পারেন", "Left to spend"],
-  "safe.caution": [
-    "পরীক্ষায় ১০০ বারের মধ্যে প্রায় {held} বার ব্যালেন্স এই সাবধানি সীমার উপরে ছিল। তাই এটি ভালো অনুমান, নিশ্চয়তা নয়।",
-    "In testing, the balance stayed above this cautious line about {held} times in 100. It is a good estimate, not a guarantee.",
+  "safe.lessBuffer": [
+    "সবচেয়ে কম ব্যালেন্স থেকে নিরাপত্তার {buffer} বাদ দিয়ে।",
+    "The lowest balance, less a {buffer} safety buffer.",
   ],
+  "safe.caution": [
+    "পরীক্ষায় ১০০ বারে প্রায় {held} বার ব্যালেন্স এর উপরে ছিল। ভালো অনুমান, নিশ্চয়তা নয়।",
+    "In testing the balance stayed above this about {held} times in 100. A good estimate, not a guarantee.",
+  ],
+  "safe.splitTitle": ["আপনার {balance} কোন কাজে লাগবে", "What your {balance} is needed for"],
+  "safe.splitNote": [
+    "সাবধানি হিসাবে: খরচ একটু বেশি আর আয় একটু কম ধরে।",
+    "A cautious count, allowing for higher spending or lower income than expected.",
+  ],
+  "safe.part.free": ["নিশ্চিন্তে খরচের জন্য", "Free to spend"],
+  "safe.part.buffer": ["নিরাপত্তার জন্য রাখা", "Safety buffer"],
+  "safe.part.usual": ["নিয়মিত খরচে লাগতে পারে", "May go on usual spending"],
 
   /* Home */
-  "home.title": ["{name}, আপনার টাকার খবর", "{name}, here is your money"],
-  "home.titleNoName": ["আপনার টাকার খবর", "Your money"],
+  "home.title": ["আপনার টাকার খবর", "Your money"],
+  "home.titleRoom": ["{date} পর্যন্ত বাড়তি খরচের জায়গা আছে", "You have room to spend until {date}"],
+  "home.titleTight": ["{date} পর্যন্ত একটু সামলে খরচ করুন", "Go easy on spending until {date}"],
   "home.asOf": ["{date} পর্যন্ত লেনদেন অনুযায়ী", "Based on transactions up to {date}"],
-  "home.balance": ["এখনকার ব্যালেন্স", "Current balance"],
+  "home.asOfNamed": ["{name}, {date} পর্যন্ত লেনদেন অনুযায়ী", "{name}, based on transactions up to {date}"],
   "home.seeForecast": ["১৪ দিনের পূর্বাভাস দেখুন", "See the 14-day forecast"],
-  "home.ledger": ["গত {count} দিন", "Last {count} days"],
+  "home.lastDays": ["গত {count} দিনে", "Over the last {count} days"],
   "home.moneyIn": ["টাকা এসেছে", "Money in"],
   "home.moneyOut": ["টাকা খরচ হয়েছে", "Money out"],
-  "home.fees": ["ফি", "Fees"],
+  "home.plusFees": ["সাথে ফি {fees}", "Plus {fees} in fees"],
   "home.leftOver": ["খরচের পর বাকি", "Left over"],
+  "home.leftOverPlus": ["যা এসেছে তার চেয়ে কম খরচ হয়েছে", "Less went out than came in"],
+  "home.leftOverMinus": ["যা এসেছে তার চেয়ে বেশি খরচ হয়েছে", "More went out than came in"],
+  "home.splitIncome": ["যে {amount} এসেছিল তা কোথায় গেল", "Where the {amount} that came in went"],
+  "home.splitSpent": ["যে {amount} খরচ হলো তা কোথায় গেল", "Where the {amount} you spent went"],
   "home.seeSpending": ["কোথায় খরচ হলো দেখুন", "See where it went"],
   "home.goalTitle": ["সঞ্চয়ের লক্ষ্য", "Savings goal"],
   "home.goalEmpty": [
@@ -108,6 +123,8 @@ export const messages = {
 
   /* Forecast */
   "forecast.title": ["আগামী ১৪ দিন", "The next 14 days"],
+  "forecast.titleClear": ["{date} পর্যন্ত কোনো টানের দিন দেখা যাচ্ছে না", "No tight days in sight until {date}"],
+  "forecast.titleTight": ["{date} পর্যন্ত টানের দিন: {count}টি", "Tight days until {date}: {count}"],
   "forecast.subtitle": [
     "আপনার আগের লেনদেন দেখে ধারণা করা — নিশ্চিত প্রতিশ্রুতি নয়।",
     "An estimate from your past transactions, not a promise.",
@@ -123,33 +140,38 @@ export const messages = {
   "forecast.balanceLine": ["সম্ভাব্য ব্যালেন্স", "Expected balance"],
   "forecast.rangeBand": ["যে সীমায় থাকার কথা", "Likely range"],
   "forecast.bufferLine": ["নিরাপত্তার সীমা {amount}", "Safety buffer {amount}"],
+  "forecast.scaleNote": [
+    "ওঠানামা স্পষ্ট করতে চার্ট শূন্য থেকে নয়, {from} থেকে শুরু।",
+    "To show the ups and downs, the chart starts at {from}, not at zero.",
+  ],
   "forecast.rangeNote": [
     "পরীক্ষায় আসল ব্যালেন্স ১০০ বারের মধ্যে {measured} বার এই সীমায় ছিল (লক্ষ্য {target})।",
     "In testing, the real balance landed inside this range {measured} times in 100 (target {target}).",
   ],
-  "forecast.flowChart": ["প্রতিদিন আসা ও যাওয়া টাকা", "Money in and out each day"],
   "forecast.in": ["আসবে", "In"],
   "forecast.out": ["যাবে", "Out"],
   "forecast.fee": ["ফি", "Fee"],
   "forecast.net": ["পার্থক্য", "Net"],
+  "forecast.change": ["{count} দিনে ব্যালেন্সের বদল", "Change over {count} days"],
+  "forecast.changeParts": ["আসবে {inflow}, যাবে {outflow}, ফি {fee}।", "{inflow} in, {outflow} out, {fee} in fees."],
   "forecast.balance": ["ব্যালেন্স", "Balance"],
   "forecast.day": ["তারিখ", "Day"],
-  "forecast.tightTitle": ["টানের দিন", "Tight days"],
+  "forecast.pickDay": ["একটি দিন বাছুন", "Pick a day"],
+  "forecast.pickHint": ["একটি দিনে চাপ দিলে সেদিনের হিসাব দেখা যাবে।", "Press a day to see its figures."],
+  "forecast.dayEnd": ["দিনের শেষে ব্যালেন্স", "Balance at the end"],
+  "forecast.dayRange": ["সম্ভবত {low} থেকে {high} এর মধ্যে।", "Likely between {low} and {high}."],
   "forecast.tightDay": ["টানের দিন", "Tight day"],
   "forecast.tight.below_buffer": ["ব্যালেন্স নিরাপত্তার সীমার নিচে নামতে পারে", "Balance may fall below the safety buffer"],
   "forecast.tight.both": [
     "খরচ আয়ের চেয়ে বেশি, আর ব্যালেন্সও সীমার নিচে নামতে পারে",
     "More going out than in, and the balance may fall below the buffer",
   ],
-  "forecast.noTight": [
-    "কোনো টানের দিন দেখা যাচ্ছে না। সবচেয়ে বেশি খরচ হতে পারে এই দিনগুলোতে:",
-    "No tight days ahead. These days are likely to cost the most:",
-  ],
   "forecast.monthEndLift": [
     "আগের মাসগুলোতে ২৮ তারিখ থেকে আপনার দৈনিক খরচ প্রায় {percent}% বেশি ছিল; সেটা হিসাবে ধরা আছে।",
     "In past months your daily spending rose about {percent}% from the 28th. That is included here.",
   ],
   "forecast.table": ["দিন ধরে হিসাব", "Day by day"],
+  "forecast.asTable": ["সব দিন এক টেবিলে", "All days in one table"],
   "forecast.drivers": ["মডেল যা দেখে খরচ অনুমান করেছে", "What moved the spending estimate"],
   "forecast.driversNote": [
     "প্রতিটি বিষয় দৈনিক খরচের অনুমান কতটা বাড়িয়েছে বা কমিয়েছে।",
@@ -162,7 +184,7 @@ export const messages = {
     "নতুন ব্যবহারকারীদের উপর পরীক্ষায় ১৪ দিনের খরচের অনুমান গড়ে {model} এদিক-ওদিক হয়েছে। শুধু আগের গড় ধরলে ভুল হতো {baseline}।",
     "On people it had never seen, the 14-day spending estimate was off by {model} on average. Using only a past average would be off by {baseline}.",
   ],
-  "forecast.next": ["এই হিসাব দিয়ে সঞ্চয়ের লক্ষ্য দেখুন", "Use this to check a savings goal"],
+  "forecast.next": ["সঞ্চয়ের লক্ষ্য দেখুন", "Check a savings goal"],
 
   "explain.forecast": [
     "{days} দিনে ফি বাদে আপনার হাতে প্রায় {net} বাড়তে পারে।",
@@ -176,10 +198,6 @@ export const messages = {
   "explain.anchor_level": [
     "আপনার শেষ ২৮ দিনের গড় ধরা হয়েছে। আপনার শেষ {windows}টি দুই-সপ্তাহে মডেলের ভুল ছিল গড়ে {model}, আর আপনার নিজের গড়ের ভুল মাত্র {own}।",
     "Uses your own average of the last 28 days. Over your last {windows} two-week periods the model was off by {model}, your own average by only {own}.",
-  ],
-  "explain.anchor_flows": [
-    "আপনার শেষ ২৮ দিনের গড় ধরা হয়েছে, কারণ মডেলের হিসাব আপনার নিজের আয়-খরচের সাথে মেলেনি।",
-    "Uses your own average of the last 28 days, because the model did not agree with your own money in and out.",
   ],
   "explain.rule": [
     "মডেল পাওয়া যায়নি, তাই আপনার সাম্প্রতিক গড় ধরা হয়েছে।",
@@ -207,13 +225,17 @@ export const messages = {
     "Amounts are sized to your income. They are not real prices.",
   ],
   "plan.templateLine": ["{months} মাসে {amount}", "{amount} in {months} months"],
-  "plan.fits": ["সম্ভব: মাসে {required} জমালেই হবে।", "This fits: save {required} a month."],
+  "plan.yes": ["হ্যাঁ, সম্ভব", "Yes, it fits"],
+  "plan.no": ["এখনো সম্ভব নয়", "Not yet"],
+  "plan.fits": ["মাসে {required} জমালেই হবে।", "Save {required} a month."],
   "plan.doesNotFit": [
-    "এখনকার হিসাবে সম্ভব নয়: মাসে {required} লাগবে, আপনি পারবেন {feasible}।",
-    "This does not fit yet: it needs {required} a month and you can manage {feasible}.",
+    "মাসে {required} লাগবে, আপনি পারবেন {feasible}।",
+    "It needs {required} a month, and you can manage {feasible}.",
   ],
-  "plan.surplus": ["মাসে হাতে থাকে", "Left over each month"],
-  "plan.buffer": ["{buffer} নিরাপত্তার টাকা গড়তে", "Towards a {buffer} safety buffer"],
+  "plan.howMuch": [
+    "মাসে হাতে থাকে প্রায় {surplus}। তার {share} রাখা হচ্ছে {buffer} নিরাপত্তার টাকা গড়তে।",
+    "About {surplus} is left over each month. {share} of it goes towards a {buffer} safety buffer.",
+  ],
   "plan.feasible": ["মাসে জমাতে পারবেন", "You can save each month"],
   "plan.required": ["লক্ষ্যের জন্য লাগবে", "The goal needs"],
   "plan.assumption.months": [
@@ -271,6 +293,7 @@ export const messages = {
     "আপনার আগের লক্ষ্য আর তার জমার হিসাব মুছে যাবে।",
     "This removes your earlier goal and the amounts recorded for it.",
   ],
+  "plan.saved": ["লক্ষ্যটি সংরক্ষিত আছে।", "This goal is saved."],
   "plan.saveNote": [
     "শুধু এই ফোন বা কম্পিউটারে থাকবে। কোনো টাকা কাটা হবে না।",
     "Kept on this device only. No money is taken.",
@@ -309,10 +332,10 @@ export const messages = {
 
   /* Spending */
   "spending.title": ["কোথায় খরচ হলো", "Where your money went"],
+  "spending.titleBiggest": ["সবচেয়ে বেশি খরচ: {category}", "Biggest cost: {category}"],
   "spending.subtitle": ["{date} পর্যন্ত গত {count} দিনের লেনদেন।", "Your last {count} days, up to {date}."],
   "spending.subtitlePlain": ["সাম্প্রতিক লেনদেন আর ফি।", "Recent transactions and fees."],
   "spending.categories": ["সবচেয়ে বেশি খরচ", "Biggest categories"],
-  "spending.other": ["বাকি সব", "Everything else"],
   "spending.total": ["মোট খরচ", "Total spent"],
   "spending.fees": ["ক্যাশ-আউট ফি", "Cash-out fees"],
   "spending.noCashOut": [
@@ -325,10 +348,14 @@ export const messages = {
   ],
   "spending.feePaid": ["ফি দিয়েছেন", "Fee paid"],
   "spending.feeAlternative": ["{channel} করলে ফি", "Fee by {channel}"],
-  "spending.feeSaving": ["সর্বোচ্চ বাঁচাতে পারতেন", "Most you could have kept"],
+  "spending.feeSavingNote": [
+    "সব ক্যাশ-আউট {channel} করলে সর্বোচ্চ এটুকু বাঁচত।",
+    "The most you could have kept, had every cash-out gone by {channel}.",
+  ],
+  "spending.feeRealistic": ["{range} বদলালে বাঁচত", "Kept if {range} had moved"],
   "spending.feeAssumed": [
-    "সব ক্যাশ-আউট বদলানো যায় না। {range} বদলালে {low} থেকে {high} বাঁচত — এটি ধরে নেওয়া হার, মাপা ফল নয়।",
-    "Not every cash-out can move. Switching {range} of them would keep {low} to {high}. That share is an assumption, not a measured result.",
+    "সব ক্যাশ-আউট বদলানো যায় না; কতটা বদলাবে তা ধরে নেওয়া, মাপা ফল নয়।",
+    "Not every cash-out can move, and the share that would is an assumption, not a measured result.",
   ],
   "spending.qr": ["দোকানে বাংলা কিউআরে দিলে গ্রাহকের কোনো ফি লাগে না।", "Paying a shop by Bangla QR costs the customer nothing."],
   "spending.qrEligible": [
@@ -358,14 +385,24 @@ export const messages = {
     "A shop payment of {amount}, far above your usual size.",
   ],
   "reason.rapid_repeat": [
-    "{minutes} মিনিটের মধ্যে প্রায় একই রকম আরেকটি পেমেন্ট হয়েছে।",
-    "A very similar payment happened within {minutes} minutes.",
+    "{minutes} মিনিট আগে ঠিক একই পরিমাণ টাকা একই কাজে গেছে।",
+    "The same amount went out for the same thing {minutes} minutes earlier.",
   ],
   "reason.off_hours": ["{clock} টায় হয়েছে, আপনার স্বাভাবিক সময়ের বাইরে।", "Made at {clock}, outside your usual hours."],
-  "reason.large_amount": ["আপনার গড় পেমেন্টের প্রায় {ratio} গুণ।", "About {ratio} times your average payment."],
-  "reason.unusual_timing": ["{clock} টায় আপনি সাধারণত লেনদেন করেন না।", "You do not usually pay at {clock}."],
+  "reason.large_amount": [
+    "এই ধরনের পেমেন্টে আপনার স্বাভাবিকের প্রায় {ratio} গুণ।",
+    "About {ratio} times what you usually pay for this kind of thing.",
+  ],
+  "reason.above_fixed_limit": [
+    "বেশিরভাগ মানুষের পেমেন্টের তুলনায় টাকার অঙ্কটা বড়।",
+    "A large amount compared with most people's payments.",
+  ],
 
   /* Tips */
+  "notFound.title": ["পাতাটি পাওয়া যায়নি", "Page not found"],
+  "notFound.body": ["ঠিকানাটি ভুল, অথবা পাতাটি আর নেই।", "The address is wrong, or the page is no longer here."],
+  "notFound.home": ["হোমে ফিরুন", "Back to home"],
+
   "tips.title": ["আপনার জন্য পরামর্শ", "Tips for you"],
   "tips.subtitle": [
     "আপনার লেনদেনের ধরন দেখে বাছাই করা। মানা না-মানা আপনার ইচ্ছা।",
@@ -379,19 +416,26 @@ export const messages = {
   "tips.trying": ["চেষ্টা করছেন", "You are trying this"],
   "tips.done": ["করে ফেলেছি", "Mark as done"],
   "tips.doneState": ["করে ফেলেছেন", "Done"],
+  "tips.more": ["আরও পরামর্শ", "More tips"],
+  "tips.first": ["আগে এটা দেখুন", "Start with this one"],
   "tips.hiddenTitle": ["সরিয়ে রাখা পরামর্শ", "Tips you put aside"],
   "tips.stored": ["আপনার বাছাই এই ডিভাইসে মনে রাখা হয়।", "Your choices are remembered on this device."],
 
   /* Health coach */
   "health.title": ["আর্থিক স্বাস্থ্য", "Money health"],
+  "health.titleBand": ["আর্থিক স্বাস্থ্য: {band}", "Money health: {band}"],
   "health.subtitle": [
     "পাঁচটি অভ্যাস থেকে ১০০ এর মধ্যে একটি ধারণা। এটি ক্রেডিট স্কোর নয়।",
     "A reading out of 100 from five habits. It is not a credit score.",
   ],
   "health.outOf": ["{max} এর মধ্যে", "out of {max}"],
-  "health.factors": ["কোন অভ্যাসে কত", "How each habit scored"],
+  "health.pointsTitle": ["পয়েন্ট কোথায় গেল", "Where the points went"],
+  "health.pointsNote": [
+    "প্রতিটি অভ্যাস একটি অংশ। গাঢ় অংশ পাওয়া পয়েন্ট, হালকা অংশ হারানো; মোট হারানো {lost}।",
+    "Each habit is one block. The filled part was earned; the pale part, {lost} points in all, was lost.",
+  ],
+  "health.factors": ["কেন এই পয়েন্ট", "What each habit rests on"],
   "health.points": ["{max} এ {points}", "{points} of {max}"],
-  "health.nextStep": ["সবচেয়ে বেশি উন্নতির সুযোগ: {factor}", "Most room to improve: {factor}"],
   "health.next.spending": ["ফি আর ক্যাশ-আউট দেখুন", "See your fees and cash-outs"],
   "health.next.plan": ["সঞ্চয়ের লক্ষ্য ঠিক করুন", "Set a savings goal"],
   "health.next.forecast": ["আগামী ১৪ দিন দেখুন", "See the next 14 days"],
@@ -402,12 +446,17 @@ export const messages = {
 
   /* Consistency */
   "signal.title": ["লেনদেনের ধারাবাহিকতা", "How steady your money is"],
+  "signal.titleBand": ["ধারাবাহিকতা: {band}", "Consistency: {band}"],
   "signal.subtitle": [
     "গত কয়েক মাসের লেনদেন কতটা নিয়মিত, তার তিন ধাপের একটি শিক্ষামূলক ধারণা।",
     "A three-step, educational reading of how regular your recent months look.",
   ],
   "signal.level": ["আপনার ধাপ", "Your level"],
   "signal.factors": ["যা সবচেয়ে বেশি প্রভাব ফেলেছে", "What moved it most"],
+  "signal.factorsNote": [
+    "ডানের দাগ ধাপ বাড়িয়েছে, বাঁয়ের দাগ কমিয়েছে। যত লম্বা, প্রভাব তত বেশি।",
+    "Bars to the right raised the level, bars to the left lowered it. The longer the bar, the more it counted.",
+  ],
   "signal.improves": ["ধাপ বাড়িয়েছে", "Raised it"],
   "signal.weakens": ["ধাপ কমিয়েছে", "Lowered it"],
   "signal.cashCaveat": [
@@ -478,8 +527,8 @@ export const messages = {
   ],
   "metrics.anomaly": ["অস্বাভাবিক পেমেন্ট ধরা", "Spotting unusual payments"],
   "metrics.anomalyNote": [
-    "তুলনা একটি নির্দিষ্ট টাকার সীমার সাথে। খুব বড় অঙ্কের পেমেন্ট ধরতে সেই সাধারণ নিয়মই এখনো ভালো।",
-    "Compared with a fixed taka limit. That simple rule is still better at catching unusually large amounts.",
+    "তুলনা একটি নির্দিষ্ট টাকার সীমার সাথে। খুব বড় অঙ্কের পেমেন্ট ধরাই সবচেয়ে কঠিন, প্রায় অর্ধেক বাদ পড়ে।",
+    "Compared with a fixed taka limit. Unusually large amounts are the hardest to catch: nearly half are missed.",
   ],
   "metrics.anomaly.precision": ["যা ধরেছে তার মধ্যে সত্যি", "Flags that were right"],
   "metrics.anomaly.recall": ["সত্যিকারের কতটা ধরেছে", "Real cases caught"],
@@ -488,8 +537,8 @@ export const messages = {
   "metrics.signal": ["ধারাবাহিকতার ধাপ", "Consistency level"],
   "metrics.fairness": ["সবার জন্য সমান কি না", "Is it equally good for everyone?"],
   "metrics.fairnessBody": [
-    "ভুলের পরিমাণ মেলানো হয় সবচেয়ে ভালো ফল পাওয়া দলের সাথে, আর হার মেলানো হয় সবার গড়ের সাথে। আমাদের সীমা {target}%। সবচেয়ে বড় পার্থক্য {worst}%। {excluded}টি দল বাদ পড়েছে, কারণ তাতে {min} জনের কম মানুষ ছিল।",
-    "Errors are compared with the best-served group, and shares with everyone together. Our limit is {target}%; the largest gap is {worst}%. {excluded} groups were left out because they had fewer than {min} people.",
+    "শুধু এই পরীক্ষার জন্য তৈরি {users} জন মানুষের তথ্যে মাপা। পূর্বাভাসের ভুল ধরা হয় লেনদেন হওয়া টাকার ভাগ হিসেবে, আর মেলানো হয় একই ধরনের সবচেয়ে ভালো ফল পাওয়া দলের সাথে; অন্য হার মেলানো হয় সবার গড়ের সাথে। আমাদের সীমা {target}%। সবচেয়ে বড় পার্থক্য {worst}%। সীমার বাইরের {outside}টির মধ্যে {real}টি শুধু কাকতালীয় বলে মনে হয় না।",
+    "Measured on {users} simulated people made only for this check. A forecast error is a share of the money people move, compared with the best-served group of the same kind; other shares are compared with everyone together. Our limit is {target}%; the largest gap is {worst}%. Of the {outside} gaps outside it, {real} are larger than luck would explain.",
   ],
   "metrics.showing": ["{total}টির মধ্যে {shown}টি দেখানো হচ্ছে", "Showing {shown} of {total}"],
   "metrics.onlyOutside": ["শুধু সীমার বাইরেরগুলো", "Only those outside the limit"],
@@ -498,6 +547,7 @@ export const messages = {
   "metrics.value": ["ফল", "Result"],
   "metrics.gap": ["পার্থক্য", "Gap"],
   "metrics.outside": ["সীমার বাইরে", "Outside"],
+  "metrics.outsideByLuck": ["সীমার বাইরে, কাকতালীয় হতে পারে", "Outside, may be luck"],
   "metrics.goals": ["পরিকল্পনা হ্যাঁ বললে কি লক্ষ্য ধরে রাখা যায়?", "When the planner says yes, does it hold?"],
   "metrics.goalsBody": [
     "আগের দুটি মাসের শেষে পরিকল্পনা করে পরের দুই মাসের সঙ্গে মেলানো হয়েছে। লক্ষ্য ছিল মাসিক আয়ের ২%, ৫% ও ১০%। হ্যাঁ মানে নিশ্চিত নয়: কিছু লক্ষ্য ধরে রাখা যায়নি, আবার নাগালের মধ্যে থাকা অনেক লক্ষ্যেও পরিকল্পনা না বলেছে। এগুলো তৈরি করা তথ্য, তাই পরিকল্পনা কাউকে জমাতে সাহায্য করে কি না তা এতে বোঝা যায় না।",

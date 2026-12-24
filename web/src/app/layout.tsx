@@ -1,30 +1,46 @@
 import type { Metadata, Viewport } from "next";
-import { Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google";
+import { Anek_Bangla } from "next/font/google";
 import type { ReactNode } from "react";
 import AppHeader from "@/components/AppHeader";
 import BottomNav from "@/components/BottomNav";
 import { LanguageProvider } from "@/components/Language";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-const hind = Hind_Siliguri({ subsets: ["bengali", "latin"], weight: ["400", "600"], variable: "--font-hind" });
-const notoSerif = Noto_Serif_Bengali({ subsets: ["bengali", "latin"], weight: ["700"], variable: "--font-noto-serif" });
+/** One family for both scripts, so a Bangla line and an English word in it look alike. */
+const anek = Anek_Bangla({ subsets: ["bengali", "latin"], variable: "--font-anek" });
 
+/** The title is set in `AppHeader`, which knows the screen and the language. */
 export const metadata: Metadata = {
-  title: "সঞ্চয় Copilot",
   description: "নিজের লেনদেন দেখে খরচ, পূর্বাভাস আর সঞ্চয়ের হিসাব — বাংলায়।",
 };
 
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e9e9e6" },
+    { media: "(prefers-color-scheme: dark)", color: "#121412" },
+  ],
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="bn" className={`${hind.variable} ${notoSerif.variable}`}>
+    // The script below sets the theme before React starts, so the server's markup differs on purpose.
+    <html lang="bn" className={anek.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-dvh antialiased">
         <LanguageProvider>
-          <AppHeader />
-          <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-4 pt-8 pb-28 focus:outline-none md:pb-16">
-            {children}
-          </main>
+          <div className="lg:flex">
+            <AppHeader />
+            <main
+              id="main"
+              tabIndex={-1}
+              className="w-full max-w-7xl min-w-0 px-4 pt-6 pb-28 focus:outline-none md:px-6 md:pb-12 lg:pl-4"
+            >
+              {children}
+            </main>
+          </div>
           <BottomNav />
         </LanguageProvider>
       </body>

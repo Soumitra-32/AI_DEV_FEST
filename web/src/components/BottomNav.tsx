@@ -4,11 +4,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { MORE_NAV, PRIMARY_NAV } from "@/lib/navigation";
-import Icon from "./icons";
+import Icon, { type IconName } from "./icons";
 import { useLanguage } from "./Language";
 
 const TAB =
-  "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 border-t-2 border-transparent text-xs text-muted no-underline aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent";
+  "group flex min-h-15 w-full flex-col items-center justify-center gap-0.5 text-xs text-muted aria-[current=page]:font-semibold aria-[current=page]:text-ink";
+
+/** The dark pill marks the current screen, as in the menu on wider screens. */
+function TabIcon({ name }: { name: IconName }) {
+  return (
+    <span className="flex h-7 w-13 items-center justify-center rounded-control group-aria-[current=page]:bg-ink group-aria-[current=page]:text-page">
+      <Icon name={name} size={20} />
+    </span>
+  );
+}
 
 /** Phone navigation. From tablet width up, the header shows every screen instead. */
 export default function BottomNav() {
@@ -42,18 +51,19 @@ export default function BottomNav() {
     <nav
       ref={container}
       aria-label={tr("nav.label")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {open && (
-        <ul id={menuId} className="border-b border-rule px-4 py-2">
+        <ul id={menuId} className="border-b border-rule px-3 py-2">
           {MORE_NAV.map((item) => (
             <li key={item.href}>
               <Link
                 href={item.href}
                 aria-current={pathname === item.href ? "page" : undefined}
                 onClick={() => setOpen(false)}
-                className="flex min-h-12 items-center text-ink no-underline aria-[current=page]:font-semibold aria-[current=page]:text-accent"
+                className="nav-link min-h-12"
               >
+                <Icon name={item.icon} size={20} />
                 {tr(item.label)}
               </Link>
             </li>
@@ -64,7 +74,7 @@ export default function BottomNav() {
         {PRIMARY_NAV.map((item) => (
           <li key={item.href}>
             <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={TAB}>
-              <Icon name={item.icon} size={22} />
+              <TabIcon name={item.icon} />
               {tr(item.label)}
             </Link>
           </li>
@@ -79,7 +89,7 @@ export default function BottomNav() {
             onClick={() => setOpen(!open)}
             className={TAB}
           >
-            <Icon name="more" size={22} />
+            <TabIcon name="more" />
             {tr("nav.more")}
           </button>
         </li>

@@ -20,7 +20,6 @@ export function forecastAssumptions({ provenance }: ForecastResponse, lang: Lang
   const { code, params } = provenance;
   const lines: string[] = [];
   if (code === "model") lines.push(translate(lang, "explain.model"));
-  else if (code === "anchor_flows") lines.push(translate(lang, "explain.anchor_flows"));
   else if (code === "rule") lines.push(translate(lang, "explain.rule"));
   else if (code === "anchor_level") {
     lines.push(

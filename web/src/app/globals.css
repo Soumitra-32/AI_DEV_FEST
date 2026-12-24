@@ -3,65 +3,111 @@
 /* The only place colours, type and radii are defined. */
 @theme {
   --color-*: initial;
-  --color-white: #ffffff;
-  --color-block: #f1f4f9;
-  --color-ink: #1e1b16;
-  --color-muted: #615a4d;
-  --color-rule: #d8cfbb;
-  --color-accent: #0054a6;
-  --color-accent-strong: #003e7e;
-  --color-alert: #b0431f;
-  --color-edge: #8d8674;
+  --color-page: #e9e9e6;
+  --color-card: #ffffff;
+  --color-soft: #f4f4f2;
+  --color-rule: #e4e4e0;
+  --color-edge: #868a84;
+  --color-ink: #1b1d1b;
+  --color-muted: #5c605c;
+  --color-accent: #24593f;
+  --color-accent-strong: #1b4631;
+  --color-on-accent: #ffffff;
+  --color-alert: #b02a20;
+  --color-warn: #8a5200;
 
-  --font-sans: var(--font-hind), "Noto Sans Bengali", system-ui, sans-serif;
-  --font-serif: var(--font-noto-serif), "Noto Serif Bengali", Georgia, serif;
+  /* One hue per thing, in every chart. Distinct from each other for colour-blind readers too. */
+  --color-hue-1: #4695e7;
+  --color-hue-2: #932d01;
+  --color-hue-3: #037d60;
+  --color-hue-4: #684799;
+  --color-hue-5: #b58d0c;
+  --color-hue-6: #d672a3;
+  --color-hue-rest: #8f938d;
 
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.5;
+  --font-sans: var(--font-anek), "Noto Sans Bengali", "Nirmala UI", system-ui, sans-serif;
+
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
   --text-sm: 0.9375rem;
-  --text-sm--line-height: 1.55;
+  --text-sm--line-height: 1.5;
   --text-base: 1.0625rem;
-  --text-base--line-height: 1.6;
+  --text-base--line-height: 1.5;
 
-  --radius-ledger: 6px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page: #121412;
+  --color-card: #1d201e;
+  --color-soft: #272b28;
+  --color-rule: #313632;
+  --color-edge: #7a827c;
+  --color-ink: #eceeeb;
+  --color-muted: #a8aea9;
+  --color-accent: #7cc4a0;
+  --color-accent-strong: #93d2b2;
+  --color-on-accent: #121412;
+  --color-alert: #f08a80;
+  --color-warn: #e0aa55;
+
+  --color-hue-1: #1b6fb9;
+  --color-hue-2: #dd863f;
+  --color-hue-3: #1fb29c;
+  --color-hue-4: #a98ae7;
+  --color-hue-5: #7d6a10;
+  --color-hue-6: #ac487a;
+  --color-hue-rest: #6f7671;
 }
 
 /* Bangla letters sit taller, so the same sizes need more room. */
 html[lang="bn"] {
-  --text-xs: 0.875rem;
   --text-xs--line-height: 1.6;
   --text-sm: 1rem;
-  --text-sm--line-height: 1.7;
+  --text-sm--line-height: 1.6;
   --text-base: 1.125rem;
-  --text-base--line-height: 1.75;
+  --text-base--line-height: 1.65;
 }
 
 @layer base {
   body {
-    background: var(--color-white);
+    background: var(--color-page);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: var(--text-base);
+    font-variant-numeric: tabular-nums;
     line-height: var(--text-base--line-height);
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--font-serif);
-    font-weight: 700;
-    line-height: 1.4;
+    font-weight: 600;
     text-wrap: balance;
   }
 
-  a {
-    color: var(--color-accent);
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  h1 {
+    font-size: 1.75rem;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
   }
 
-  a:hover {
-    color: var(--color-accent-strong);
+  h2 {
+    font-size: 1.1875rem;
+    line-height: 1.35;
+  }
+
+  html[lang="bn"] h1 {
+    letter-spacing: 0;
+    line-height: 1.4;
+  }
+
+  @media (width >= 48rem) {
+    h1 {
+      font-size: 2rem;
+    }
   }
 
   button:not(:disabled),
@@ -75,11 +121,6 @@ html[lang="bn"] {
     outline-offset: 2px;
   }
 
-  table,
-  .tabular {
-    font-variant-numeric: tabular-nums;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     * {
       animation-duration: 0.01ms !important;
@@ -89,28 +130,65 @@ html[lang="bn"] {
 }
 
 @layer components {
+  /* White cards on the grey page, one level deep and without borders. */
+  .card {
+    min-width: 0;
+    padding: 1.125rem 1rem 1.25rem;
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+  }
+
+  .cards {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  @media (width >= 48rem) {
+    .card {
+      padding: 1.375rem 1.5rem 1.5rem;
+    }
+
+    .cards {
+      gap: 0.875rem;
+    }
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
     min-height: 44px;
-    padding: 0.5rem 1.125rem;
-    border: 1px solid var(--color-rule);
-    border-radius: var(--radius-ledger);
-    background: var(--color-white);
+    padding: 0.375rem 1rem;
+    border-radius: var(--radius-control);
+    background: var(--color-card);
     color: var(--color-ink);
     font-size: var(--text-sm);
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.35;
     text-align: center;
-    text-decoration: none;
-    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.12s ease, transform 0.1s ease;
   }
 
   .btn:hover:not(:disabled) {
-    border-color: var(--color-accent);
-    color: var(--color-accent);
+    background: var(--color-soft);
+  }
+
+  .card .btn {
+    background: var(--color-soft);
+  }
+
+  .card .btn:hover:not(:disabled) {
+    background: var(--color-rule);
+  }
+
+  .btn.btn-primary {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .btn.btn-primary:hover:not(:disabled) {
+    background: var(--color-accent-strong);
   }
 
   .btn:disabled {
@@ -118,67 +196,206 @@ html[lang="bn"] {
     cursor: not-allowed;
   }
 
-  .btn-primary,
-  .btn-primary:hover:not(:disabled) {
-    border-color: var(--color-accent);
-    background: var(--color-accent);
-    color: var(--color-white);
-  }
-
-  .btn-primary:hover:not(:disabled) {
-    border-color: var(--color-accent-strong);
-    background: var(--color-accent-strong);
-  }
-
-  /* A choice that stays pressed: language, forecast period, feedback answers. */
   .btn[aria-pressed="true"] {
-    border-color: var(--color-accent);
-    background: var(--color-block);
-    color: var(--color-accent);
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
   }
 
   .link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
     min-height: 44px;
     color: var(--color-accent);
     font-size: var(--text-sm);
     font-weight: 600;
+    text-underline-offset: 3px;
+  }
+
+  .link-btn:hover {
     text-decoration: underline;
-    text-underline-offset: 4px;
+  }
+
+  /* Two views of the same screen, one of them showing. */
+  .tabs {
+    display: flex;
+    gap: 1.375rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs button {
+    min-height: 44px;
+    border-bottom: 2px solid transparent;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .tabs button:hover {
+    color: var(--color-ink);
+  }
+
+  .tabs button[aria-pressed="true"] {
+    border-color: var(--color-ink);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  /* The current screen in the menu. */
+  .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border-radius: var(--radius-control);
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .nav-link:hover {
+    background: color-mix(in srgb, var(--color-card) 55%, transparent);
+    color: var(--color-ink);
+  }
+
+  .nav-link[aria-current="page"] {
+    background: var(--color-ink);
+    color: var(--color-page);
+  }
+
+  /* A row that opens something: a ready-made goal, a folded tip. */
+  .row-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 56px;
+    padding-block: 0.75rem;
+    list-style: none;
+    text-align: left;
+  }
+
+  .row-btn::-webkit-details-marker {
+    display: none;
+  }
+
+  .row-btn > :last-child {
+    flex-shrink: 0;
+    color: var(--color-muted);
+  }
+
+  .row-btn:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .field {
     width: 100%;
     min-height: 48px;
-    padding: 0.5rem 0.875rem;
+    padding: 0.375rem 0.875rem;
     border: 1px solid var(--color-edge);
-    border-radius: var(--radius-ledger);
-    background: var(--color-white);
+    border-radius: var(--radius-control);
+    background: var(--color-card);
     color: var(--color-ink);
-    font-variant-numeric: tabular-nums;
   }
 
   .field[aria-invalid="true"] {
     border-color: var(--color-alert);
   }
 
-  /* A ledger label, with the dotted line that leads to its amount. */
-  .ledger-label {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: baseline;
+  /* The text box and its two buttons read as one field. */
+  .ask-field {
+    border: 1px solid var(--color-edge);
+    border-radius: var(--radius-control);
   }
 
-  .ledger-label::after {
-    content: "";
-    flex: 1 1 auto;
-    min-width: 1rem;
-    margin: 0 0.5rem;
-    border-bottom: 1.5px dotted var(--color-rule);
+  .ask-field:has(input:focus-visible) {
+    border-color: var(--color-accent);
+    outline: 1px solid var(--color-accent);
   }
 
-  /* The double line above a ledger total. */
-  .total-rule {
-    border-top: 3px double var(--color-ink);
+  /* Part of a segmented bar. `--part` is its colour. */
+  .part {
+    position: relative;
+    min-width: 5px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--part) 22%, var(--color-card));
+  }
+
+  .part > span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--part);
+  }
+
+  .bars {
+    transform-origin: left;
+    animation: grow 0.45s cubic-bezier(0.2, 0, 0.38, 0.9);
+  }
+
+  .appear {
+    animation: appear 0.18s ease-out;
+  }
+
+  @keyframes grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  .data-table {
+    width: 100%;
+    font-size: var(--text-sm);
+  }
+
+  .data-table :is(th, td) {
+    padding: 0.625rem 0 0.625rem 0.875rem;
+    text-align: right;
+    vertical-align: top;
+  }
+
+  .data-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+
+  .data-table :is(th, td):first-child,
+  .data-table .words {
+    text-align: left;
+  }
+
+  .data-table thead th {
+    color: var(--color-muted);
+    font-weight: 600;
+  }
+
+  .data-table tbody th {
+    font-weight: 400;
+  }
+
+  .data-table tr + tr :is(th, td),
+  .data-table tbody :is(th, td) {
+    border-top: 1px solid var(--color-rule);
+  }
+
+  /* Shared borders stay behind when a pinned cell scrolls, so there each cell draws its own line. */
+  .pinned-table {
+    border-collapse: separate;
+    border-spacing: 0;
   }
 }
 

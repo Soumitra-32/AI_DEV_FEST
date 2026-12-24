@@ -79,3 +79,10 @@ export function formatDate(iso: string, lang: Lang): string {
   const parts = dateParts(iso);
   return parts ? `${formatDayMonth(iso, lang)} ${formatDigits(parts.year, lang)}` : iso;
 }
+
+/** "2025-06-30" as "Mon" / "সোম". */
+export function formatWeekday(iso: string, lang: Lang): string {
+  return new Intl.DateTimeFormat(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "short", timeZone: "UTC" }).format(
+    new Date(`${iso.slice(0, 10)}T00:00:00Z`),
+  );
+}

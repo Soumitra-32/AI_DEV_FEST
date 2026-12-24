@@ -180,7 +180,7 @@ export type AnomalyReason =
   | "rapid_repeat"
   | "off_hours"
   | "large_amount"
-  | "unusual_timing";
+  | "above_fixed_limit";
 
 export interface AnomalyItem {
   transaction_id: string;
@@ -336,6 +336,10 @@ export interface FairnessRow {
   band: ConsistencyBand | null;
   value: number;
   relative_gap_pct: number;
+  /** Larger than luck alone would give; the 15% verdict does not depend on it. */
+  beyond_chance: boolean;
+  /** The same forecast error in taka, for the error_share rows. */
+  error_bdt: number | null;
 }
 
 export interface FairnessSummary {
@@ -343,7 +347,9 @@ export interface FairnessSummary {
   target_met: boolean;
   rows: number;
   rows_outside_target: number;
+  rows_beyond_chance: number;
   worst_gap_pct: number;
+  users: number | null;
   min_users_per_group: number | null;
   excluded_groups: number;
 }

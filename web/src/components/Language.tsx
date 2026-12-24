@@ -39,29 +39,18 @@ export function useLanguage(): LanguageValue {
   return value;
 }
 
-const CHOICES: readonly { lang: Lang; label: string }[] = [
-  { lang: "bn", label: "বাংলা" },
-  { lang: "en", label: "English" },
-];
+const OTHER: Record<Lang, { lang: Lang; label: string }> = {
+  bn: { lang: "en", label: "English" },
+  en: { lang: "bn", label: "বাংলা" },
+};
 
+/** One button, named in the language it switches to, so whoever needs it can read it. */
 export function LanguageSwitch() {
-  const { lang, setLang, tr } = useLanguage();
+  const { lang, setLang } = useLanguage();
+  const other = OTHER[lang];
   return (
-    <div role="group" aria-label={tr("language.label")} className="flex gap-1">
-      {CHOICES.map((choice) => (
-        <button
-          key={choice.lang}
-          type="button"
-          lang={choice.lang}
-          aria-pressed={lang === choice.lang}
-          onClick={() => setLang(choice.lang)}
-          className={`min-h-11 px-2 text-sm underline-offset-8 ${
-            lang === choice.lang ? "font-semibold text-accent underline decoration-2" : "text-muted hover:text-ink"
-          }`}
-        >
-          {choice.label}
-        </button>
-      ))}
-    </div>
+    <button type="button" lang={other.lang} className="btn" onClick={() => setLang(other.lang)}>
+      {other.label}
+    </button>
   );
 }

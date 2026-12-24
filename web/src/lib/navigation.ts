@@ -4,10 +4,11 @@ import type { MessageKey } from "./messages";
 export interface NavItem {
   href: string;
   label: MessageKey;
+  icon: IconName;
 }
 
 /** The four screens used most; on a phone they get their own tab. */
-export const PRIMARY_NAV: readonly (NavItem & { icon: IconName })[] = [
+export const PRIMARY_NAV: readonly NavItem[] = [
   { href: "/", label: "nav.home", icon: "home" },
   { href: "/forecast", label: "nav.forecast", icon: "forecast" },
   { href: "/plan", label: "nav.plan", icon: "plan" },
@@ -15,8 +16,8 @@ export const PRIMARY_NAV: readonly (NavItem & { icon: IconName })[] = [
 ];
 
 export const MORE_NAV: readonly NavItem[] = [
-  { href: "/tips", label: "nav.tips" },
-  { href: "/health", label: "nav.health" },
-  { href: "/signal", label: "nav.signal" },
-  { href: "/metrics", label: "nav.metrics" },
+  { href: "/tips", label: "nav.tips", icon: "tips" },
+  { href: "/health", label: "nav.health", icon: "health" },
+  { href: "/signal", label: "nav.signal", icon: "signal" },
+  { href: "/metrics", label: "nav.metrics", icon: "metrics" },
 ];
