@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from backend.rules import guardrails
 
 from . import client as llm_client
-from . import prompts
+from . import phrases, prompts
 
 logger = logging.getLogger("shonchoy.rag")
 
@@ -73,7 +73,7 @@ def load_bank(path: str | Path = TIPS_FILE) -> tuple[Mapping[str, Any], ...]:
     return tuple(tip for tip in tips if isinstance(tip, Mapping) and tip.get("id"))
 
 
-def _severity(actual: float, op: str, expected: float) -> float:
+def _severity(actual: float, expected: float) -> float:
     """How far past the threshold the user is, in units of the threshold.
 
     Used only for ordering. A threshold of 0 has no scale, so severity falls
@@ -107,7 +107,7 @@ def triggered(
         "op": op,
         "observed": round(actual, 4),
         "threshold": expected,
-        "severity": round(_severity(actual, op, expected), 4),
+        "severity": round(_severity(actual, expected), 4),
     }
 def _as_tip(tip: Mapping[str, Any]) -> dict[str, Any]:
     """One tip in the shape the API and the explanation layer expect."""
@@ -146,6 +146,10 @@ def retrieve(
             f"{evidence['feature']} {evidence['op']} {evidence['threshold']} "
             f"(observed {evidence['observed']})"
         )
+        for language in ("en", "bn"):
+            payload[f"trigger_{language}"] = phrases.tip_trigger(
+                evidence["feature"], evidence["observed"], language
+            )
         scored.append((float(tip.get("priority", 0)), evidence["severity"], payload))
 
     scored.sort(key=lambda item: (-item[0], -item[1]))

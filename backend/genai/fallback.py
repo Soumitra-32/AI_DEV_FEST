@@ -22,10 +22,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
-from backend.rules import guardrails
+from backend.rules import bangla, guardrails
 
-#: Bangla digits the UI renders; templates format through :func:`taka`.
-_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+from . import phrases
 
 #: The one-line promise every answer repeats. "Not a decision" is a guardrail
 #: requirement, not marketing.
@@ -37,7 +36,7 @@ BANNER_EN = (
 
 #: Shown when the user says something outside the whitelist.
 OFF_INTENT_BN = (
-    "আমি শুধু আপনার লেনদেন, ক্যাশ-ফ্লো, সঞ্চয়ের পরিকল্পনা, ফি, ধার consistency সিগন্যাল "
+    "আমি শুধু আপনার লেনদেন, ক্যাশ-ফ্লো, সঞ্চয়ের পরিকল্পনা, ফি, নিয়মিততার সিগন্যাল "
     "ও টিপস নিয়ে সাহায্য করতে পারি।"
 )
 OFF_INTENT_EN = (
@@ -70,7 +69,7 @@ def taka(amount: float | int | None, language: str = "en") -> str:
     value = float(amount)
     grouped = f"{int(round(abs(value))):,}"
     sign = "-" if value < 0 else ""
-    return f"{sign}৳{grouped.translate(_BN_DIGITS)}" if language == "bn" else f"{sign}৳{grouped}"
+    return f"{sign}৳{bangla.digits(grouped)}" if language == "bn" else f"{sign}৳{grouped}"
 
 
 def _get(context: Mapping[str, Any] | None, *path: str, default: Any = None) -> Any:
@@ -84,7 +83,7 @@ def _get(context: Mapping[str, Any] | None, *path: str, default: Any = None) -> 
 
 
 def _pressure_phrase(dates: Sequence[Any], language: str) -> str:
-    shown = ", ".join(str(item) for item in list(dates or [])[:3])
+    shown = ", ".join(phrases.day_month(item, language) for item in list(dates or [])[:3])
     if not shown:
         return (
             "এই ১৪ দিনে কোনো চাপের দিন নেই।"
@@ -98,12 +97,13 @@ def _savings_plan(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """Explain the solver verdict: feasible or not, plus the do-nothing cost."""
     plan = _get(context, "plan", default={})
     if not plan:
-        return _empty("savings_plan", language)
+        return _empty(language)
     goal = _get(plan, "goal_bdt", default=0.0)
     months = _get(plan, "months", default=0)
     required = _get(plan, "required_monthly_bdt", default=0.0)
     feasible_monthly = _get(plan, "feasible_monthly_bdt", default=0.0)
     buffer_bdt = _get(plan, "safety_buffer_bdt", default=0.0)
+    buffer_monthly = _get(plan, "buffer_monthly_bdt", default=0.0)
     surplus = _get(plan, "forecasted_surplus_bdt", default=0.0)
     feasible = bool(_get(plan, "feasible", default=False))
     do_nothing_cost = _get(plan, "do_nothing", "estimated_cost_bdt", default=0.0)
@@ -112,13 +112,13 @@ def _savings_plan(context: Mapping[str, Any], language: str) -> TemplateAnswer:
         verdict = "পরিকল্পনাটি সম্ভব" if feasible else "পরিকল্পনাটি এখনই সম্ভব নয়"
         answer = (
             f"{verdict}: {taka(goal, language)} জমাতে {months} মাস লাগবে, মাসে "
-            f"{taka(required, language)}। আপনার সম্ভাব্য অতিরিক্ত টাকা {taka(surplus, language)}, "
-            f"তার থেকে {taka(buffer_bdt, language)} নিরাপত্তা বালতি রেখে জমানোর জায়গা "
+            f"{taka(required, language)}। সাধারণ মাসে আপনার হাতে থাকে {taka(surplus, language)}, "
+            f"তার থেকে {taka(buffer_bdt, language)} নিরাপত্তা বাফার গড়তে মাসে {taka(buffer_monthly, language)} রেখে জমানোর জায়গা "
             f"{taka(feasible_monthly, language)}। {pressure}"
         )
         bullets = [
             f"প্রতি মাসে জমাতে হবে {taka(required, language)}",
-            f"বালতি রাখার পরে জমানোর সুযোগ {taka(feasible_monthly, language)}",
+            f"বাফার রাখার পরে জমানোর সুযোগ {taka(feasible_monthly, language)}",
             f"কিছু না বদলালে {months} মাসে ফি হিসেবে লাগবে প্রায় {taka(do_nothing_cost, language)}",
         ]
         if not feasible:
@@ -128,9 +128,9 @@ def _savings_plan(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     verdict = "The plan fits" if feasible else "The plan does not fit as stated"
     answer = (
         f"{verdict}: {taka(goal, language)} in {months} months needs "
-        f"{taka(required, language)} a month. Your forecast surplus is "
-        f"{taka(surplus, language)}, and after keeping a {taka(buffer_bdt, language)} "
-        f"safety buffer there is {taka(feasible_monthly, language)} a month to set "
+        f"{taka(required, language)} a month. A normal month leaves you "
+        f"{taka(surplus, language)}, and after putting {taka(buffer_monthly, language)} a month "
+        f"towards a {taka(buffer_bdt, language)} safety buffer there is {taka(feasible_monthly, language)} a month to set "
         f"aside. {pressure}"
     )
     bullets = [
@@ -148,39 +148,42 @@ def _forecast(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """Explain the 14-day outlook and the month-end squeeze."""
     outlook = _get(context, "forecast", default={})
     if not outlook:
-        return _empty("forecast", language)
-    monthly_net = _get(outlook, "monthly_net", default=0.0)
-    monthly_in = _get(outlook, "monthly_inflow", default=0.0)
-    monthly_out = _get(outlook, "monthly_outflow", default=0.0)
-    monthly_fees = _get(outlook, "monthly_fees", default=0.0)
+        return _empty(language)
+    window_net = _get(outlook, "window_net", default=0.0)
+    window_in = _get(outlook, "window_inflow", default=0.0)
+    window_out = _get(outlook, "window_outflow", default=0.0)
+    window_fees = _get(outlook, "window_fees", default=0.0)
     balance = _get(outlook, "opening_balance_bdt", default=0.0)
     horizon = len(_get(outlook, "days", default=[])) or 14
     pressure = _pressure_phrase(_get(outlook, "pressure_days", default=[]), language)
     drivers = _get(outlook, "drivers", default=[]) or []
-    driver_lines = [str(item["detail"]) for item in drivers[:2] if item.get("detail")]
+    driver_lines = [str(item[f"detail_{language}"]) for item in drivers[:2] if item.get(f"detail_{language}")]
+    safe = _get(outlook, "safe_to_spend", "amount_bdt")
+    change = taka(abs(window_net), language)
+    if language == "bn":
+        left_over = f"হাতে থাকবে প্রায় {change}।" if window_net >= 0 else f"আয়ের চেয়ে খরচ প্রায় {change} বেশি হবে।"
+    else:
+        left_over = f"That leaves about {change}." if window_net >= 0 else f"That is about {change} more going out than coming in."
     if language == "bn":
         answer = (
-            f"আগামী {horizon} দিনে মোট আয়ের ধারণা {taka(monthly_in, language)}, খরচের ধারণা "
-            f"{taka(monthly_out, language)}, ফি {taka(monthly_fees, language)}। এখন ওয়ালেটে "
-            f"{taka(balance, language)} থাকলে মাসিক ফলাফল প্রায় {taka(monthly_net, language)}। {pressure}"
+            f"আগামী {horizon} দিনে আয় হতে পারে প্রায় {taka(window_in, language)}, খরচ "
+            f"{taka(window_out, language)}, ফি {taka(window_fees, language)}। {left_over} {pressure}"
         )
         bullets = [
             f"এখন ব্যালেন্স: {taka(balance, language)}",
-            f"ফি প্রতি মাসে প্রায় {taka(monthly_fees, language)}",
+            *([f"স্বাভাবিক খরচের বাইরে নিরাপদে খরচ করা যায়: {taka(safe, language)}"] if safe is not None else []),
             *driver_lines,
             BANNER_BN,
         ]
         return TemplateAnswer(answer=answer, bullets=bullets)
     answer = (
-        f"Over the next {horizon} days the model expects about "
-        f"{taka(monthly_in, language)} in, {taka(monthly_out, language)} out and "
-        f"{taka(monthly_fees, language)} in fees. Starting from "
-        f"{taka(balance, language)}, that is roughly {taka(monthly_net, language)} a "
-        f"month. {pressure}"
+        f"Over the next {horizon} days, about {taka(window_in, language)} should come in, "
+        f"{taka(window_out, language)} go out and {taka(window_fees, language)} go on fees. "
+        f"{left_over} {pressure}"
     )
     bullets = [
         f"Balance today: {taka(balance, language)}",
-        f"Fees run about {taka(monthly_fees, language)} a month",
+        *([f"Safe to spend on top of your usual spending: {taka(safe, language)}"] if safe is not None else []),
         *driver_lines,
         BANNER_EN,
     ]
@@ -191,11 +194,11 @@ def _fees(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """Explain the avoidable cash-out fee, computed by the rules layer."""
     fees = _get(context, "fees", default={})
     if not fees:
-        return _empty("fees", language)
+        return _empty(language)
     count = int(_get(fees, "cash_out_count", default=0))
     volume = _get(fees, "cash_out_volume_bdt", default=0.0)
     paid = _get(fees, "fee_paid_bdt", default=0.0)
-    alternative = str(_get(fees, "alternative_channel", default="app transfer"))
+    alternative = phrases.channel(str(_get(fees, "alternative_channel", default="app transfer")), language)
     alt_fee = _get(fees, "alternative_fee_bdt", default=0.0)
     saving = _get(fees, "potential_saving_bdt", default=0.0)
     adoption = str(_get(fees, "adoption_range", default="20%-50%"))
@@ -206,7 +209,7 @@ def _fees(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     if language == "bn":
         qr_note = ""
         if qr_count > 0:
-            cap_str = f" ({taka(cap, language)} টাকার মধ্যে)" if cap is not None else ""
+            cap_str = f" ({taka(cap, language)}-এর মধ্যে)" if cap is not None else ""
             qr_note = f" ১ অক্টোবর ২০২৬ থেকে বাংলাদেশ ব্যাংকের নিয়মে দোকানে বাংলা কিউআর (Bangla QR)-এ পেমেন্ট করলে কোনো ফি (০%) লাগে না। আপনার {qr_count}টি ক্যাশ-আউট{cap_str} মোট {taka(qr_volume, language)}, যা বাংলা কিউআরে দিলে সম্পূর্ণ ফি বাঁচবে।"
         answer = (
             f"শেষ ৩০ দিনে {count} বার ক্যাশ-আউটে {taka(volume, language)} নিয়েছেন, ফি দিয়েছেন "
@@ -245,23 +248,27 @@ def _consistency(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """Explain the consistency band -- never a score, never a decision."""
     signal = _get(context, "signal", default={})
     if not signal:
-        return _empty("consistency", language)
-    band = str(_get(signal, "band", default="Building"))
+        return _empty(language)
+    band = phrases.band(str(_get(signal, "band", default="Building")), language)
     factors = _get(signal, "factors", default=[]) or []
-    improvements = _get(signal, "improvements", default=[]) or []
-    reasons = [str(item["plain_language"]) for item in factors[:3] if item.get("plain_language")]
+    improvements = _get(signal, f"improvements_{language}", default=[]) or []
+    reasons = [
+        str(item[f"plain_language_{language}"])
+        for item in factors[:3]
+        if item.get(f"plain_language_{language}")
+    ]
     if language == "bn":
         answer = (
-            f"আপনার consistency সিগন্যাল এখন “{band}”। এটি কোনো স্কোর নয় এবং ঋণের যোগ্যতার "
+            f"আপনার নিয়মিততার সিগন্যাল এখন “{band}”। এটি কোনো স্কোর নয় এবং ঋণের যোগ্যতার "
             f"সিদ্ধান্ত নয় — এটি শুধু আপনার নিজের লেনদেনের ধারার ধারণা।"
         )
-        bullets = [*reasons, *[f"উন্নত করতে: {item}" for item in improvements[:2]], BANNER_BN]
+        bullets = [*reasons, *[f"উন্নত করতে: {item}" for item in improvements[:1]], BANNER_BN]
         return TemplateAnswer(answer=answer, bullets=bullets[:5])
     answer = (
         f"Your consistency signal is “{band}”. This is not a score and not a loan "
         f"eligibility decision — it is only a reading of your own transaction pattern."
     )
-    bullets = [*reasons, *[f"What would help: {item}" for item in improvements[:2]], BANNER_EN]
+    bullets = [*reasons, *[f"What would help: {item}" for item in improvements[:1]], BANNER_EN]
     return TemplateAnswer(answer=answer, bullets=bullets[:5])
 
 
@@ -269,7 +276,7 @@ def _tips(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """List behaviour-triggered tips, each with the trigger that chose it."""
     tips = _get(context, "tips", default=[]) or []
     if not tips:
-        return _empty("tips", language)
+        return _empty(language)
     if language == "bn":
         answer = (
             f"আপনার আচরণের উপর ভিত্তি করে {len(tips)}টি টিপ বাছাই করা হয়েছে। "
@@ -277,17 +284,17 @@ def _tips(context: Mapping[str, Any], language: str) -> TemplateAnswer:
         )
         bullets = [
             f"{item.get('title_bn') or item.get('title')}: "
-            f"{item.get('body_bn') or item.get('body')} (কারণ: {item.get('trigger')})"
+            f"{item.get('body_bn') or item.get('body')} (কারণ: {item.get('trigger_bn')})"
             for item in tips[:3]
         ]
         bullets.append(BANNER_BN)
         return TemplateAnswer(answer=answer, bullets=bullets)
     answer = (
         "These tips were chosen from your own behaviour. Each one shows the "
-        "trigger that selected it."
+        "reason it was picked."
     )
     bullets = [
-        f"{item.get('title')}: {item.get('body')} (trigger: {item.get('trigger')})"
+        f"{item.get('title')}: {item.get('body')} (why: {item.get('trigger_en')})"
         for item in tips[:3]
     ]
     bullets.append(BANNER_EN)
@@ -298,7 +305,7 @@ def _transactions(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """Summarise the recent transactions in words, from the aggregated context."""
     summary = _get(context, "transactions", default={})
     if not summary:
-        return _empty("explain_transactions", language)
+        return _empty(language)
     count = int(_get(summary, "count", default=0))
     inflow = _get(summary, "inflow_bdt", default=0.0)
     outflow = _get(summary, "outflow_bdt", default=0.0)
@@ -306,7 +313,7 @@ def _transactions(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     shortfall = int(_get(summary, "shortfall_events", default=0))
     top = _get(summary, "top_categories", default=[]) or []
     top_text = ", ".join(
-        f"{item.get('label')} {taka(item.get('amount_bdt', 0.0), language)}" for item in top[:3]
+        f"{phrases.category(str(item.get('key')), language)} {taka(item.get('amount_bdt', 0.0), language)}" for item in top[:3]
     )
     # The story sentence (use 4): a measured share, never an impression.
     pattern = _get(summary, "pattern", default={}) or {}
@@ -327,8 +334,8 @@ def _transactions(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     else:
         story_en, story_bn = " No cash-outs in this window.", " এই সময়সীমায় ক্যাশ-আউট নেই।"
     if peak:
-        story_en += f" Most fall on a {peak}."
-        story_bn += f" বেশিরভাগ হয় {peak}।"
+        story_en += f" The most common day is {peak}."
+        story_bn += f" সবচেয়ে বেশি হয় {phrases.weekday(peak, 'bn')}।"
     tail_en = f" The largest categories were: {top_text}.{story_en}" if top_text else story_en
     tail_bn = f" সবচেয়ে বেশি খরচ: {top_text}।{story_bn}" if top_text else story_bn
     if language == "bn":
@@ -359,13 +366,13 @@ def _health_coach(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """A friendly habits summary built from the health-score components."""
     health = _get(context, "health", default={})
     if not health:
-        return _empty("health_coach", language)
-    band = str(_get(health, "band", default="Building"))
+        return _empty(language)
+    band = phrases.band(str(_get(health, "band", default="Building")), language)
     components = _get(health, "components", default=[]) or []
     earned = [item for item in components if float(item.get("share", 0.0)) >= 0.7]
     weak = [item for item in components if float(item.get("share", 0.0)) <= 0.3]
-    helpers = [str(item.get("detail_bn") or item.get("detail_en")) for item in earned[:2]]
-    costs = [str(item.get("detail_bn") or item.get("detail_en")) for item in weak[:2]]
+    helpers = [str(item.get(f"detail_{language}")) for item in earned[:2]]
+    costs = [str(item.get(f"detail_{language}")) for item in weak[:2]]
     if language == "bn":
         answer = (
             f"আপনার আর্থিক অভ্যাসের অবস্থা এখন “{band}”। নিচে যেসব অভ্যাস আপনাকে এগিয়ে "
@@ -385,11 +392,22 @@ def _anomalies(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     """Explain the flagged payments: unusual for this user, never an accusation."""
     anomalies = _get(context, "anomalies", default={})
     if not anomalies:
-        return _empty("anomalies", language)
+        return _empty(language)
     items = _get(anomalies, "items", default=[]) or []
-    saving = _get(anomalies, "potential_saving_bdt", default=0.0)
+    saving = float(_get(anomalies, "fee_switch", "potential_saving_bdt", default=0.0))
     count = int(_get(anomalies, "flagged_count", default=len(items)))
-    reasons = [str(item.get("reason")) for item in items[:3] if item.get("reason")]
+    reason_key = "reason_bn" if language == "bn" else "reason"
+    reasons = [str(item[reason_key]) for item in items[:3] if item.get(reason_key)]
+    if count == 0:
+        if language == "bn":
+            return TemplateAnswer(
+                answer="সাম্প্রতিক পেমেন্টগুলো আপনার স্বাভাবিক ধারার সাথে মেলে, অস্বাভাবিক কিছু পাওয়া যায়নি।",
+                bullets=[BANNER_BN],
+            )
+        return TemplateAnswer(
+            answer="Your recent payments match your usual pattern; nothing looks unusual.",
+            bullets=[BANNER_EN],
+        )
     if language == "bn":
         answer = (
             f"আপনার সাম্প্রতিক {count} টি পেমেন্ট আপনার নিজের স্বাভাবিকের তুলনায় অস্বাভাবিক। "
@@ -398,7 +416,7 @@ def _anomalies(context: Mapping[str, Any], language: str) -> TemplateAnswer:
         bullets = [*reasons, f"ক্যাশ-আউট বদলালে সম্ভাব্য সাশ্রয়: {taka(saving, language)}", BANNER_BN]
         return TemplateAnswer(answer=answer, bullets=bullets[:5])
     answer = (
-        f"{count} of your recent payments look unusual against your own usual pattern. "
+        f"Compared with your history, {count} recent payment{'s' if count != 1 else ''} stand out from your own usual pattern. "
         "This is not evidence of fraud — it is your own history compared with itself."
     )
     bullets = [*reasons, f"Possible saving by switching channel: {taka(saving, language)}", BANNER_EN]
@@ -410,10 +428,12 @@ def _tradeoffs(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     plan = _get(context, "plan", default={}) or _get(context, "tradeoffs", default={})
     options = _get(plan, "trade_offs", default=[]) or _get(plan, "tradeoffs", default=[]) or []
     if not options:
-        return _empty("tradeoffs", language)
+        return _empty(language)
     inaction = _get(plan, "do_nothing", default={}) or {}
     cost = _get(inaction, "estimated_cost_bdt", default=0.0)
-    descriptions = [str(item.get("description")) for item in options[:3] if item.get("description")]
+    text_key = "description_bn" if language == "bn" else "description"
+    # A goal that already fits gives every option the same sentence; say it once.
+    descriptions = list(dict.fromkeys(str(item[text_key]) for item in options[:3] if item.get(text_key)))
     if language == "bn":
         answer = "সমাধানটি ইতিমধ্যে হিসাব করা হয়েছে। নিচে প্রতিটি বিকল্প এবং তার খরচ:"
         bullets = [*descriptions, f"কিছু না করলে আনুমানিক খরচ: {taka(cost, language)}", BANNER_BN]
@@ -423,7 +443,7 @@ def _tradeoffs(context: Mapping[str, Any], language: str) -> TemplateAnswer:
     return TemplateAnswer(answer=answer, bullets=bullets[:5])
 
 
-def _empty(intent: str, language: str) -> TemplateAnswer:
+def _empty(language: str) -> TemplateAnswer:
     """What to say when the context for an intent is unavailable."""
     if language == "bn":
         return TemplateAnswer(
@@ -468,7 +488,14 @@ def render(intent: str, context: Mapping[str, Any] | None, language: str = "bn")
     if not guardrails.is_allowed_intent(intent) or intent == "unknown":
         return _unknown(language)
     renderer = RENDERERS.get(intent)
-    return renderer(context or {}, language) if renderer else _unknown(language)
+    if renderer is None:
+        return _unknown(language)
+    answer = renderer(context or {}, language)
+    if language == "en":
+        return answer
+    # Counts and dates are interpolated as Latin digits above; one pass keeps
+    # every Bangla answer in one numeral system.
+    return TemplateAnswer(bangla.digits(answer.answer), [bangla.digits(item) for item in answer.bullets])
 
 
 def both_languages(intent: str, context: Mapping[str, Any] | None) -> dict[str, TemplateAnswer]:
@@ -581,26 +608,6 @@ def _is_horizon_word(token: str) -> bool:
     # NOTE: \w misses Bengali vowel marks (ে, া are marks, not letters), so
     # মাসে never fullmatches মাস\w* — use the explicit script range instead.
     return bool(re.fullmatch(r"months?|মাস[\u0980-\u09FF]*|years?|বছর[\u0980-\u09FF]*", token))
-
-
-def _word_amounts(normalised: str) -> list:
-    """(value, has_scale) for every maximal number-word run in the text."""
-    found = []
-    run: list = []
-    for token in _WORD_RE.findall(normalised):
-        if token in _NUMBER_WORDS:
-            run.append(token)
-        else:
-            if run:
-                parsed = _word_run_value(run)
-                if parsed is not None:
-                    found.append(parsed)
-                run = []
-    if run:
-        parsed = _word_run_value(run)
-        if parsed is not None:
-            found.append(parsed)
-    return found
 
 
 def _goal_amounts(normalised: str) -> list:
@@ -758,7 +765,7 @@ def missing_goal_prompt(goal: GoalRequest, language: str) -> TemplateAnswer:
             return TemplateAnswer(
                 answer=(
                     f"{taka(goal.goal_bdt, language)} জমাতে চাচ্ছেন — কত মাসে? "
-                    f"{MIN_MONTHS} থেকে {MAX_MONTHS} মাসের মধ্যে বলুন।"
+                    f"{bangla.digits(str(MIN_MONTHS))} থেকে {bangla.digits(str(MAX_MONTHS))} মাসের মধ্যে বলুন।"
                 ),
                 bullets=[BANNER_BN],
             )
@@ -772,12 +779,19 @@ def missing_goal_prompt(goal: GoalRequest, language: str) -> TemplateAnswer:
     if goal.months is not None and goal.goal_bdt is None:
         if language == "bn":
             return TemplateAnswer(
-                answer=f"{goal.months} মাসের জন্য — কত টাকা জমাতে চান?",
+                answer=f"{bangla.digits(str(goal.months))} মাসের জন্য — কত টাকা জমাতে চান?",
                 bullets=[BANNER_BN],
             )
         return TemplateAnswer(
             answer=f"Over {goal.months} months — how much taka do you want to save?",
             bullets=[BANNER_EN],
         )
-    return _unknown(language)
-
+    if language == "bn":
+        return TemplateAnswer(
+            answer="কত টাকা, কত মাসে জমাতে চান? যেমন: ৬ মাসে ৳৩০,০০০।",
+            bullets=[BANNER_BN],
+        )
+    return TemplateAnswer(
+        answer="How much do you want to save, and in how many months? For example: ৳30,000 in 6 months.",
+        bullets=[BANNER_EN],
+    )

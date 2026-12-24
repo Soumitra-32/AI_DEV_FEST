@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from . import bangla
+
 #: Round suggested goals to this many taka, because a coaching target of
 #: "৳47,320" reads as a measured promise it is not.
 ROUND_TO_BDT = 500.0
@@ -73,8 +75,8 @@ class GoalTemplate:
             "description_bn": self.description_bn,
             "default_months": months,
             "suggested_goal_bdt": goal,
-            "goal_label_bn": self.goal_label_bn.format(
-                amount=f"{goal:,.0f}", months=months
+            "goal_label_bn": bangla.digits(
+                self.goal_label_bn.format(amount=f"{goal:,.0f}", months=months)
             ),
             "goal_label_en": self.goal_label_en.format(
                 amount=f"{goal:,.0f}", months=months
@@ -82,7 +84,7 @@ class GoalTemplate:
             "factors": list(self.factors),
             "provenance": {
                 "prediction": (
-                    f"A {self.label_en.lower()} goal of about ৳{goal:,.0f} in "
+                    f"{self.label_en}: a goal of about ৳{goal:,.0f} in "
                     f"{months} months is about ৳{monthly:,.0f} a month."
                 ),
                 "assumption": (

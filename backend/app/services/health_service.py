@@ -21,16 +21,9 @@ from pathlib import Path
 from typing import Any
 
 from backend.data import features as user_features
-from backend.rules import health_score
+from backend.genai import phrases
+from backend.rules import bangla, health_score
 from backend.rules.health_score import HealthScore
-
-#: Bangla label for each band (the card is Bangla-first).
-BAND_BN: dict[str, str] = {
-    "Strong": "শক্তিশালী",
-    "Steady": "স্থিতিশীল",
-    "Building": "গড়ার পথে",
-    "Fragile": "দুর্বল",
-}
 
 #: One honest sentence per band, said the same way everywhere.
 BAND_SUMMARY_BN: dict[str, str] = {
@@ -67,9 +60,9 @@ def build_health(
     graded = health_score.score_features(frame, user_id)
 
     best, worst = _biggest(graded)
-    band_bn = BAND_BN.get(graded.band, graded.band)
+    band_bn = phrases.band(graded.band, "bn")
     summary_bn = (
-        f"আপনার অর্থনৈতিক স্বাস্থ্য স্কোর {graded.score}/{graded.score_max} — {band_bn}। "
+        f"আপনার অর্থনৈতিক স্বাস্থ্য স্কোর {bangla.digits(f'{graded.score}/{graded.score_max}')} — {band_bn}। "
         + BAND_SUMMARY_BN.get(graded.band, "")
     )
     summary_en = (
@@ -93,7 +86,7 @@ def build_health(
                 "max_points": float(item.max_points),
                 "share": float(item.share),
                 "detail_en": item.detail_en,
-                "detail_bn": item.detail_bn,
+                "detail_bn": bangla.digits(item.detail_bn),
             }
         )
 

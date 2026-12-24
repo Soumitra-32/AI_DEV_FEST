@@ -230,10 +230,10 @@ def score_row(row: Mapping[str, Any] | pd.Series) -> HealthScore:
             points=round(regularity_points, 1),
             max_points=MAX_INCOME_REGULARITY,
             detail_en=(
-                f"income varies by a factor of {income_cv:.2f}, "
+                f"Monthly income moves about {income_cv * 100:.0f}% around its average, "
                 f"with {income_days:.0f} income days a month"
             ),
-            detail_bn=f"আয়ের ওঠানামা {income_cv:.2f}, মাসে আয়ের দিন {income_days:.0f}টি",
+            detail_bn=f"মাসিক আয় গড়ের চেয়ে প্রায় {income_cv * 100:.0f}% ওঠানামা করে, মাসে আয়ের দিন {income_days:.0f}টি",
         ),
         HealthComponent(
             key="balance_cushion",
@@ -241,7 +241,7 @@ def score_row(row: Mapping[str, Any] | pd.Series) -> HealthScore:
             label_bn="ব্যালেন্সের সুরক্ষা",
             points=round(cushion_points, 1),
             max_points=MAX_BALANCE_CUSHION,
-            detail_en=f"average balance is {cushion_ratio * 100:.1f}% of a month's income",
+            detail_en=f"Average balance is {cushion_ratio * 100:.1f}% of a month's income",
             detail_bn=f"গড় ব্যালেন্স মাসিক আয়ের {cushion_ratio * 100:.1f}%",
         ),
         HealthComponent(
@@ -250,8 +250,8 @@ def score_row(row: Mapping[str, Any] | pd.Series) -> HealthScore:
             label_bn="ঘাটতিমুক্ত দিন",
             points=round(shortfall_points, 1),
             max_points=MAX_SHORTFALL_FREEDOM,
-            detail_en=f"{shortfall:.1f} shortfall days a month",
-            detail_bn=f"মাসে {shortfall:.1f} দিন ব্যালেন্স ঘাটতি",
+            detail_en=f"{shortfall:.1f} days a month below what you need" if shortfall else "No days below what you need",
+            detail_bn=f"মাসে {shortfall:.1f} দিন ব্যালেন্স ঘাটতি" if shortfall else "কোনো দিন ব্যালেন্স ঘাটতি ছিল না",
         ),
     ]
 
