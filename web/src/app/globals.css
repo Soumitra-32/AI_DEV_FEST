@@ -1,480 +1,195 @@
 @import "tailwindcss";
 
+/* The only place colours, type and radii are defined. */
 @theme {
-  --color-upay-blue: #0054A6;
-  --color-upay-blue-dark: #003E7E;
-  --color-surface-white: #FFFFFF;
-  --color-surface-block: #F1F4F9;
-  --color-ink: #1E1B16;
-  --color-muted-ink: #6A6355;
-  --color-rule-line: #D8CFBB;
-  --color-brick-red: #B0431F;
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-block: #f1f4f9;
+  --color-ink: #1e1b16;
+  --color-muted: #615a4d;
+  --color-rule: #d8cfbb;
+  --color-accent: #0054a6;
+  --color-accent-strong: #003e7e;
+  --color-alert: #b0431f;
+  --color-edge: #8d8674;
 
-  /* Aliases for backwards compatibility */
-  --color-paper: #FFFFFF;
-  --color-surface: #F1F4F9;
-  --color-rule: #D8CFBB;
-  --color-primaryGreen: #0054A6;
-  --color-brickRed: #B0431F;
-  --color-ink-muted: #6A6355;
+  --font-sans: var(--font-hind), "Noto Sans Bengali", system-ui, sans-serif;
+  --font-serif: var(--font-noto-serif), "Noto Serif Bengali", Georgia, serif;
 
-  --font-hind: "Hind Siliguri", "Noto Sans Bengali", sans-serif;
-  --font-serif-bn: "Noto Serif Bengali", serif;
-  --font-mono: "JetBrains Mono", monospace;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.6;
 
   --radius-ledger: 6px;
-  --radius-stamp: 4px;
 }
 
-:root {
-  --upay-blue: #0054A6;
-  --upay-blue-dark: #003E7E;
-  --surface-white: #FFFFFF;
-  --surface-block: #F1F4F9;
-  --ink: #1E1B16;
-  --muted-ink: #6A6355;
-  --rule-line: #D8CFBB;
-  --brick-red: #B0431F;
-
-  /* Aliases */
-  --paper: #FFFFFF;
-  --surface: #F1F4F9;
-  --rule: #D8CFBB;
-  --primaryGreen: #0054A6;
-  --brickRed: #B0431F;
-  --ink-muted: #6A6355;
+/* Bangla letters sit taller, so the same sizes need more room. */
+html[lang="bn"] {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.6;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.7;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.75;
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  body {
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  a:hover {
+    color: var(--color-accent-strong);
+  }
+
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
-/* Zero elevation & no glow rule across the entire theme */
-*,
-*::before,
-*::after {
-  box-shadow: none !important;
-  text-shadow: none !important;
-  backdrop-filter: none !important;
-}
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.5rem 1.125rem;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-ledger);
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
 
-body {
-  background-color: #FFFFFF;
-  background-image: none;
-  color: #1E1B16;
-  font-family: "Hind Siliguri", "Noto Sans Bengali", sans-serif;
-  font-size: 17px;
-  line-height: 1.65;
-  -webkit-font-smoothing: antialiased;
-  margin: 0;
-  padding: 0;
-}
+  .btn:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
 
-/* Material Symbols Outlined font styling */
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: 20px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
-}
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 
-/* Bengali typographic pass scoped to html[lang="bn"] */
-html[lang="bn"] body {
-  font-size: 18.5px;
-  line-height: 1.85;
-}
+  .btn-primary,
+  .btn-primary:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-white);
+  }
 
-html[lang="bn"] p,
-html[lang="bn"] li,
-html[lang="bn"] td {
-  line-height: 1.85;
-}
+  .btn-primary:hover:not(:disabled) {
+    border-color: var(--color-accent-strong);
+    background: var(--color-accent-strong);
+  }
 
-html[lang="bn"] .text-base {
-  font-size: 1.125rem; /* ~18px */
-  line-height: 1.8;
-}
+  /* A choice that stays pressed: language, forecast period, feedback answers. */
+  .btn[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background: var(--color-block);
+    color: var(--color-accent);
+  }
 
-html[lang="bn"] .text-sm {
-  font-size: 1.05rem; /* ~16.8px */
-  line-height: 1.75;
-}
+  .link-btn {
+    min-height: 44px;
+    color: var(--color-accent);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 
-html[lang="bn"] .text-xs {
-  font-size: 0.875rem; /* 14px */
-  line-height: 1.6;
-}
+  .field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--color-edge);
+    border-radius: var(--radius-ledger);
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
 
-html[lang="bn"] .text-\[10px\] {
-  font-size: 0.8125rem; /* 13px */
-  line-height: 1.5;
-}
+  .field[aria-invalid="true"] {
+    border-color: var(--color-alert);
+  }
 
-html[lang="bn"] .text-\[11px\] {
-  font-size: 0.85rem; /* 13.6px */
-  line-height: 1.5;
-}
+  /* A ledger label, with the dotted line that leads to its amount. */
+  .ledger-label {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: baseline;
+  }
 
-html[lang="bn"] .text-\[12px\] {
-  font-size: 0.9rem; /* 14.4px */
-  line-height: 1.55;
-}
+  .ledger-label::after {
+    content: "";
+    flex: 1 1 auto;
+    min-width: 1rem;
+    margin: 0 0.5rem;
+    border-bottom: 1.5px dotted var(--color-rule);
+  }
 
-html[lang="bn"] .text-\[13px\] {
-  font-size: 0.95rem; /* 15.2px */
-  line-height: 1.6;
-}
-
-html[lang="bn"] th {
-  font-size: 0.92rem;
-  letter-spacing: 0;
-  line-height: 1.5;
-}
-
-html[lang="bn"] .badge {
-  font-size: 0.875rem;
-  line-height: 1.45;
-  padding: 3px 8px;
-  letter-spacing: 0.01em;
-  font-family: "JetBrains Mono", "Hind Siliguri", monospace;
-}
-
-html[lang="bn"] .stamp {
-  font-size: 0.85rem;
-  line-height: 1.4;
-  padding: 2px 8px;
-  letter-spacing: 0.02em;
-  font-family: "JetBrains Mono", "Hind Siliguri", monospace;
-}
-
-html[lang="bn"] button,
-html[lang="bn"] .button {
-  font-size: 1rem;
-  line-height: 1.55;
-  padding: 10px 18px;
-}
-
-html[lang="bn"] input,
-html[lang="bn"] select,
-html[lang="bn"] textarea {
-  font-size: 1.05rem;
-  line-height: 1.6;
-}
-
-html[lang="bn"] table td,
-html[lang="bn"] table th {
-  padding: 12px 10px;
-  font-size: 1rem;
-}
-
-html[lang="bn"] h1,
-html[lang="bn"] h2,
-html[lang="bn"] h3,
-html[lang="bn"] h4 {
-  letter-spacing: 0.01em;
-  line-height: 1.45;
-}
-
-html[lang="bn"] * {
-  text-transform: none !important;
-}
-
-html[lang="bn"] .font-serif-bn,
-html[lang="bn"] .font-hind {
-  font-feature-settings: normal;
-}
-
-html[lang="bn"] .font-mono {
-  font-family: "JetBrains Mono", "Hind Siliguri", monospace;
-}
-
-.font-serif-bn {
-  font-family: "Noto Serif Bengali", serif;
-  font-feature-settings: "tnum" 1;
-}
-
-.font-hind {
-  font-family: "Hind Siliguri", "Noto Sans Bengali", sans-serif;
-}
-
-.font-mono {
-  font-family: "JetBrains Mono", monospace;
-}
-
-/* Accounting Double Rule (top/bottom 1px #D8CFBB, height 4px) */
-.ledger-double-rule {
-  border-top: 1px solid #D8CFBB;
-  border-bottom: 1px solid #D8CFBB;
-  height: 4px;
-}
-
-.ledger-double-top {
-  border-top: 3px double #D8CFBB;
-}
-
-.ledger-double-bottom {
-  border-bottom: 3px double #0054A6;
-}
-
-/* Pressure Day Marker: 3px brick-red left border, 45° red hatch pattern on left, no red background */
-.pressure-marker {
-  border-left: 3px solid #B0431F;
-  position: relative;
-}
-
-.pressure-hatch-left {
-  background-image: repeating-linear-gradient(
-    45deg,
-    transparent,
-    transparent 5px,
-    rgba(176, 67, 31, 0.28) 5px,
-    rgba(176, 67, 31, 0.28) 7px
-  );
-}
-
-.diagonal-hatch-pattern {
-  background-image: repeating-linear-gradient(
-    45deg,
-    transparent,
-    transparent 5px,
-    rgba(176, 67, 31, 0.28) 5px,
-    rgba(176, 67, 31, 0.28) 7px
-  );
-}
-
-/* Dotted Leader Between Label and Amount */
-.dotted-leader,
-.tab-leader {
-  border-bottom: 1.5px dotted #D8CFBB;
-  flex: 1 1 auto;
-  margin: auto 8px;
-  height: 0px;
-}
-
-/* Institutional Shell (Max width: 1140px, responsive down to 360px) */
-.shell {
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 16px 16px 88px;
-}
-
-/* Flat Ledger Cards (6px border radius, rule-line border, surface-block or surface-white bg) */
-.card {
-  background: #F1F4F9;
-  border: 1px solid #D8CFBB;
-  border-radius: 6px;
-  padding: 18px 20px;
-  margin-bottom: 18px;
-}
-
-.card h2,
-.card h3 {
-  font-family: "Noto Serif Bengali", serif;
-  font-weight: 700;
-  margin-top: 0;
-  color: #1E1B16;
-}
-
-.muted {
-  color: #6A6355;
-}
-
-/* Rubber Stamp Badges - flat, 1px border, 4px/6px radius, no shadow */
-.stamp {
-  display: inline-block;
-  border: 1px solid currentColor;
-  padding: 1px 6px;
-  font-size: 0.72rem;
-  font-family: "JetBrains Mono", monospace;
-  letter-spacing: 0.05em;
-  user-select: none;
-  border-radius: 4px;
-  background: transparent;
-  line-height: 1.3;
-}
-
-.stamp-muted {
-  color: #6A6355;
-  border-color: #6A6355;
-}
-
-.stamp-ink {
-  color: #1E1B16;
-  border-color: #1E1B16;
-}
-
-.stamp-blue {
-  color: #0054A6;
-  border-color: #0054A6;
-}
-
-.stamp-warn {
-  color: #B0431F;
-  border-color: #B0431F;
-}
-
-/* Badges: 6px radius, no green/purple/pastel. Brick red only for text/border. */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid #6A6355;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  font-family: "JetBrains Mono", monospace;
-  background: #FFFFFF;
-  color: #1E1B16;
-}
-
-.badge.warn,
-.badge.danger,
-.badge.pressure {
-  border-color: #B0431F;
-  color: #B0431F;
-  background: transparent;
-}
-
-.badge.success {
-  border-color: #0054A6;
-  color: #0054A6;
-  background: transparent;
-}
-
-/* Flat Ledger Buttons (6px radius, no shadow, min 48px tap target) */
-button,
-.button {
-  font: inherit;
-  padding: 9px 18px;
-  border-radius: 6px;
-  border: 1px solid #D8CFBB;
-  background: #FFFFFF;
-  color: #1E1B16;
-  cursor: pointer;
-  min-height: 48px;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-button:hover,
-.button:hover {
-  border-color: #0054A6;
-  color: #0054A6;
-}
-
-button.primary {
-  background: #0054A6;
-  border-color: #0054A6;
-  color: #FFFFFF;
-  font-weight: 600;
-}
-
-button.primary:hover {
-  background: #003E7E;
-  border-color: #003E7E;
-  color: #FFFFFF;
-}
-
-/* Inputs (surface-block bg, rule-line border, 6px radius, min 48px tap height) */
-input,
-select,
-textarea {
-  border-radius: 6px;
-  border: 1px solid #D8CFBB;
-  background-color: #F1F4F9;
-  color: #1E1B16;
-  min-height: 48px;
-  padding: 10px 14px;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  outline: none !important;
-  border-color: #0054A6 !important;
-}
-
-/* Table Ledger Formatting */
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th {
-  text-align: left;
-  padding: 10px;
-  border-bottom: 1px solid #D8CFBB;
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.8rem;
-  letter-spacing: 0.05em;
-  color: #6A6355;
-}
-
-td {
-  text-align: left;
-  padding: 10px;
-  border-bottom: 1px solid #D8CFBB;
-  color: #1E1B16;
-}
-
-/* Suggestions - Underlined text links only, no pills/chips */
-.suggestion-link {
-  color: #0054A6;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-color: #0054A6;
-  font-weight: 500;
-  background: none;
-  border: none;
-  padding: 0;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.suggestion-link:hover {
-  color: #003E7E;
-  text-decoration-color: #003E7E;
-}
-
-/* Focus: border color change, no ring */
-:focus-visible {
-  outline: 2px solid #0054A6;
-  outline-offset: 2px;
+  /* The double line above a ledger total. */
+  .total-rule {
+    border-top: 3px double var(--color-ink);
+  }
 }
 
 @media print {
-  body {
-    background-color: #FFFFFF !important;
-    color: #000000 !important;
-  }
-
-  header,
   nav,
-  footer,
-  button,
   .no-print {
     display: none !important;
   }
 
-  .border-rule,
-  .border-rule-line {
-    border-color: #AAAAAA !important;
-  }
-
   section,
-  table,
   tr {
     break-inside: avoid;
-    page-break-inside: avoid;
   }
 }

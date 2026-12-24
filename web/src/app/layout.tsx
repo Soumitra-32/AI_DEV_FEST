@@ -1,40 +1,30 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Hind_Siliguri, Noto_Serif_Bengali } from "next/font/google";
 import type { ReactNode } from "react";
-import "./globals.css";
-import { LanguageProvider } from "@/components/LangToggle";
+import AppHeader from "@/components/AppHeader";
 import BottomNav from "@/components/BottomNav";
+import { LanguageProvider } from "@/components/Language";
+import "./globals.css";
+
+const hind = Hind_Siliguri({ subsets: ["bengali", "latin"], weight: ["400", "600"], variable: "--font-hind" });
+const notoSerif = Noto_Serif_Bengali({ subsets: ["bengali", "latin"], weight: ["700"], variable: "--font-noto-serif" });
 
 export const metadata: Metadata = {
-  title: "সঞ্চয় Copilot — Institutional Khata (upay)",
-  description:
-    "A flat, zero-elevation, high-readability Bangladeshi fintech ledger UI inspired by upay. Calm, trustworthy, Bangla-first institutional digital khata.",
-  openGraph: {
-    title: "সঞ্চয় Copilot — Institutional Khata (upay)",
-    description:
-      "Bangla-first institutional financial coach and digital ledger system inspired by upay.",
-    locale: "bn_BD",
-    type: "website",
-  },
+  title: "সঞ্চয় Copilot",
+  description: "নিজের লেনদেন দেখে খরচ, পূর্বাভাস আর সঞ্চয়ের হিসাব — বাংলায়।",
 };
+
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="bn">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
-          rel="stylesheet"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
-        />
-      </head>
-      <body className="min-h-screen bg-surface-white text-ink font-hind antialiased">
+    <html lang="bn" className={`${hind.variable} ${notoSerif.variable}`}>
+      <body className="min-h-dvh antialiased">
         <LanguageProvider>
-          <div className="shell">{children}</div>
+          <AppHeader />
+          <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-4 pt-8 pb-28 focus:outline-none md:pb-16">
+            {children}
+          </main>
           <BottomNav />
         </LanguageProvider>
       </body>
