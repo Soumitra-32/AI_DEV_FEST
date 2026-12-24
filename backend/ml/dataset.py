@@ -114,15 +114,18 @@ def daily_flows(transactions: pd.DataFrame, cfg: Mapping[str, Any]) -> pd.DataFr
     return _daily_flows(transactions, cfg)
 
 
-def _complete_calendar(daily: pd.DataFrame) -> pd.DataFrame:
+def complete_calendar(daily: pd.DataFrame) -> pd.DataFrame:
     """Fill missing (user, day) pairs with zeros so lags stay honest.
 
     A day with no transactions is a real observation (nothing moved), not a
     gap — without completion the 7-day lag of a quiet week would silently
-    point at a different weekday.
+    point at a different weekday. The calendar is every day between the first
+    and last one present, not just the days somebody was active: a frame holding
+    a single user would otherwise have no gaps to fill, and serving would then
+    build different features from training.
     """
     users = daily["user_id"].drop_duplicates().sort_values()
-    dates = pd.DatetimeIndex(sorted(daily["date"].unique()))
+    dates = pd.date_range(daily["date"].min(), daily["date"].max(), freq="D")
     full = pd.MultiIndex.from_product([users, dates], names=["user_id", "date"])
     frame = daily.set_index(["user_id", "date"]).reindex(full).reset_index()
     for column in [
@@ -154,7 +157,7 @@ def _rolling_mean(grouped, column: str, window: int) -> pd.Series:
 
 def add_history(daily: pd.DataFrame) -> pd.DataFrame:
     """Attach the 28-day lookback features; drop days without full history."""
-    frame = _complete_calendar(daily).copy()
+    frame = complete_calendar(daily).copy()
     frame["days_to_month_end"] = (
         frame["date"].dt.days_in_month - frame["date"].dt.day
     ).astype(int)
@@ -219,43 +222,3 @@ def make_frame(
     transactions = user_features.load_transactions(path, user_ids)
     daily = _daily_flows(transactions, config)
     return ForecastFrame(daily=daily, features=add_history(daily))
-
-
-def split_matrices(
-    featured: pd.DataFrame, splits: pd.DataFrame, horizon_days: int = HORIZON_DAYS,
-) -> dict:
-    """Slice ``(X, y_inflow, y_outflow)`` per split for horizons 1..N.
-
-    The target for horizon ``h`` is the flow ``h`` days ahead of the feature
-    date (``shift(-h)`` inside each user, so no future row of another user can
-    leak in). Days without a full horizon are dropped.
-    """
-    if horizon_days < 1:
-        raise ValueError("horizon_days must be >= 1")
-    frame = featured.merge(splits, on="user_id", how="inner")
-    frame = frame.sort_values(["user_id", "date"], kind="stable").reset_index(drop=True)
-    out: dict = {}
-    for name in ("train", "val", "test"):
-        part = frame.loc[frame["split"].eq(name)].copy()
-        if part.empty:
-            out[name] = {"X": part[FORECAST_FEATURE_COLUMNS], "dates": part[["user_id", "date"]]}
-            continue
-        users = part.groupby("user_id", sort=False)
-        for horizon in range(1, horizon_days + 1):
-            part[f"target_inflow_h{horizon}"] = users["inflow_bdt"].shift(-horizon)
-            part[f"target_outflow_h{horizon}"] = users["outflow_bdt"].shift(-horizon)
-        target_columns = [
-            f"target_{flow}_h{horizon}"
-            for horizon in range(1, horizon_days + 1)
-            for flow in ("inflow", "outflow")
-        ]
-        part = part.dropna(subset=target_columns).reset_index(drop=True)
-        payload: dict = {
-            "X": part[FORECAST_FEATURE_COLUMNS].reset_index(drop=True),
-            "dates": part[["user_id", "date"]].reset_index(drop=True),
-        }
-        for horizon in range(1, horizon_days + 1):
-            payload[f"y_inflow_h{horizon}"] = part[f"target_inflow_h{horizon}"].reset_index(drop=True)
-            payload[f"y_outflow_h{horizon}"] = part[f"target_outflow_h{horizon}"].reset_index(drop=True)
-        out[name] = payload
-    return out

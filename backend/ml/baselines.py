@@ -91,33 +91,6 @@ def predict(
     return out.dropna(subset=signal_columns).reset_index(drop=True)
 
 
-def long_frame(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Tidy ``(method, flow, actual, predicted)`` rows for scoring."""
-    records: list[dict] = []
-    for _, row in predictions.iterrows():
-        for method in BASELINE_NAMES:
-            records.append({
-                "user_id": row["user_id"], "date": row["date"], "horizon": row["horizon"],
-                "method": method, "flow": "inflow",
-                "actual": float(row["actual_inflow"]),
-                "predicted": float(row[f"{method}_inflow"]),
-            })
-            records.append({
-                "user_id": row["user_id"], "date": row["date"], "horizon": row["horizon"],
-                "method": method, "flow": "outflow",
-                "actual": float(row["actual_outflow"]),
-                "predicted": float(row[f"{method}_outflow"]),
-            })
-    return pd.DataFrame(records)
-
-
-def mae_by_method(predictions: pd.DataFrame) -> dict[str, float]:
-    """Mean absolute error per baseline over all (user, date, horizon, flow) cells."""
-    tidy = long_frame(predictions)
-    tidy["abs_err"] = (tidy["actual"] - tidy["predicted"]).abs()
-    return {method: float(tidy.loc[tidy["method"].eq(method), "abs_err"].mean()) for method in BASELINE_NAMES}
-
-
 # ---------------------------------------------------------------------------
 # anomaly baseline: the fixed threshold IsolationForest has to beat
 # ---------------------------------------------------------------------------
@@ -186,4 +159,3 @@ def fixed_threshold_flags(
     )
     amount = transactions["amount_bdt"].astype(float)
     return (amount > cutoff).astype(bool)
-

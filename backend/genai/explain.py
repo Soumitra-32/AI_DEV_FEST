@@ -132,22 +132,6 @@ def is_acceptable(reply: Verbalization, context: Mapping[str, Any] | None) -> tu
     return True, "ok"
 
 
-def _client(settings: Any) -> Any:
-    """Deprecated single-client shim, kept so old call sites still import.
-
-    Prefer :func:`backend.genai.client.complete`, which fails over across the
-    primary key and both backups.
-    """
-    if settings is None or not llm_client.enabled(settings):
-        return None
-    pool = llm_client.providers_from_settings(settings)
-    try:
-        return llm_client._build(pool[0], float(getattr(settings, "llm_timeout_seconds", 20.0)))
-    except Exception:  # pragma: no cover - openai not installed
-        logger.info("openai package missing; using the template fallback")
-        return None
-
-
 def _ask_model(
     client: Any,
     settings: Any,
@@ -187,7 +171,7 @@ def verbalize(
         return template
 
     try:
-        raw, provider = _ask_model(client, settings, intent, context, language, user_text)
+        raw, _ = _ask_model(client, settings, intent, context, language, user_text)
     except Exception as exc:  # network, auth, timeout, or every provider failed
         logger.warning("llm call failed, using templates: %s", type(exc).__name__)
         return _template_outcome(intent, context, f"llm_error:{type(exc).__name__}")
@@ -240,4 +224,3 @@ def refusal_outcome(language: str = "bn") -> ExplainOutcome:
         blocked=False,
         fallback_reason="off_intent",
     )
-

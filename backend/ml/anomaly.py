@@ -744,7 +744,7 @@ def evaluate(
                 test_transactions, threshold_multiplier
             )), 2),
         },
-        "rule_encoding_ablation": _rule_encoding_ablation(features, splits, test_features, truth_int, artifact_dir),
+        "rule_encoding_ablation": _rule_encoding_ablation(features, splits, test_features, truth_int),
         "improvement_recall_pct": _gain("recall"),
         "improvement_f1_pct": _gain("f1"),
         "improvement_auc_pct": _gain("auc"),
@@ -756,7 +756,6 @@ def _rule_encoding_ablation(
     splits: Optional[pd.DataFrame],
     test_features: pd.DataFrame,
     truth: np.ndarray,
-    artifact_dir: str | Path,
 ) -> dict[str, Any]:
     """AUC with the two injection-rule columns removed, refitted on train only.
 

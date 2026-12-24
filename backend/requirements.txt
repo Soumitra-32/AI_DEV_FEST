@@ -19,9 +19,6 @@ scikit-learn==1.9.1
 lightgbm==4.7.0
 shap==0.52.0
 
-# Synthetic data
-Faker==40.40.0
-
 # LLM + HTTP (Phase 4)
 openai==3.23.0
 httpx==0.28.1

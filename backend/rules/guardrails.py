@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Iterable, List, Literal, Sequence, Tuple
+from typing import Iterable, List, Literal, Tuple
 
 Intent = Literal[
     "explain_transactions",
@@ -410,9 +410,3 @@ def ungrounded_numbers(text: str, context: object) -> List[str]:
     """
     allowed = _allowed_numbers(context) | {str(value) for value in _TRIVIAL_NUMBERS}
     return [value for value in numbers_in(text) if value not in allowed]
-
-
-def contains_all(text: str, needles: Sequence[str]) -> bool:
-    """Case-insensitive "all of these appear" helper (used by the tests)."""
-    haystack = _normalise(text)
-    return all(_normalise(needle) in haystack for needle in needles)

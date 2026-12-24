@@ -190,7 +190,7 @@ def _explainer(artifact_dir: str, flow: str):
 
 
 @lru_cache(maxsize=8)
-def _model_features(artifact_dir: str, flow: str) -> tuple[str, ...]:
+def _model_features(artifact_dir: str) -> tuple[str, ...]:
     """The exact feature order the trained booster was fitted on.
 
     Serving must slice the row to this list: passing extra columns (user_id,
@@ -216,7 +216,7 @@ def shap_contributions(
     """
     directory = str(artifact_dir or ARTIFACT_DIR)
     explainer = _explainer(directory, flow)
-    features = list(_model_features(directory, flow))
+    features = list(_model_features(directory))
     if explainer is None or row.empty or not features:
         return {}
     usable = [name for name in features if name in row.columns]
@@ -295,24 +295,3 @@ def top_drivers(
 # ---------------------------------------------------------------------------
 # consistency-signal model (Phase 5) — linear contributions
 # ---------------------------------------------------------------------------
-#: Signal features whose plain-language wording we can write by hand. The
-#: consistency card shows at most three, so a short curated list is enough.
-SIGNAL_LABELS: Mapping[str, tuple[str, str]] = {
-    "income_days_per_month": ("মাসে কত দিন আয় হয়", "days with income in a month"),
-    "income_cv": ("আয়ের ওঠানামা", "income variability"),
-    "cash_out_count_per_month": ("মাসে ক্যাশ-আউট সংখ্যা", "cash-outs per month"),
-    "fee_share_of_income": ("আয়ের কত অংশ ফিতে যায়", "share of income lost to fees"),
-    "balance_mean_bdt": ("গড় ব্যালেন্স", "average balance"),
-    "balance_min_bdt": ("সবচেয়ে কম ব্যালেন্স", "lowest balance"),
-    "shortfall_days_per_month": ("মাসে ব্যালেন্স ঘাটতির দিন", "shortfall days per month"),
-    "month_end_spend_ratio": ("মাস শেষে বেশি খরচ", "month-end spending pattern"),
-    "balance_volatility": ("ব্যালেন্সের ওঠানামা", "balance volatility"),
-}
-
-
-def signal_label(feature: str, language: str = "en") -> str:
-    """Plain-language name of a signal feature."""
-    entry = SIGNAL_LABELS.get(feature)
-    if entry is None:
-        return feature_label(feature, language)
-    return entry[0] if language == "bn" else entry[1]

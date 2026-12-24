@@ -15,7 +15,6 @@ This module never imports the API layer and is safe to use on its own.
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -235,23 +234,3 @@ def write_user_labels(connection: sqlite3.Connection, labels: pd.DataFrame) -> N
             frame.to_numpy().tolist(),
         )
     connection.commit()
-
-
-def load_anomaly_labels(db_path: str | Path) -> pd.DataFrame:
-    """Read the anomaly labels table."""
-    connection = sqlite3.connect(str(db_path))
-    try:
-        return pd.read_sql_query("SELECT * FROM anomaly_labels", connection)
-    finally:
-        connection.close()
-
-
-def load_user_labels(db_path: str | Path) -> pd.DataFrame:
-    """Read the financial-consistency labels table."""
-    connection = sqlite3.connect(str(db_path))
-    try:
-        return pd.read_sql_query("SELECT * FROM user_labels", connection)
-    finally:
-        connection.close()
-
-

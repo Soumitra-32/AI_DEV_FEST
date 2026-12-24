@@ -227,26 +227,6 @@ def request_kwargs(temperature: float = 0.2, max_tokens: int = 2000) -> dict[str
 # ---------------------------------------------------------------------------
 # use 3: intent classification
 # ---------------------------------------------------------------------------
-#: What the classifier may return. Kept next to the prompt so the two cannot
-#: drift apart silently; ``rules.guardrails.ALLOWED_INTENTS`` is the real
-#: authority and is checked again in Python before the intent is used.
-INTENT_CONTRACT: Mapping[str, Any] = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["intent", "confidence"],
-    "properties": {
-        "intent": {"type": "string", "enum": list(ALLOWED_INTENTS)},
-        "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
-        "goal_bdt": {
-            "type": ["number", "null"],
-            "description": "Target amount in taka, only when the user named one",
-        },
-        "months": {
-            "type": ["integer", "null"],
-            "description": "Horizon in whole months, only when the user named one",
-        },
-    },
-}
 
 INTENT_SYSTEM_PROMPT = """\
 You classify what a cash-dependent wallet user is asking for. You do not answer, \
@@ -349,4 +329,3 @@ def build_tip_messages(tip: Mapping[str, Any], facts: Mapping[str, Any]) -> list
         {"role": "system", "content": TIP_SYSTEM_PROMPT},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)},
     ]
-
