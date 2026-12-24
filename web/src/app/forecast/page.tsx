@@ -1,308 +1,225 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import ForecastChart from "@/components/ForecastChart";
-import InsightCard from "@/components/InsightCard";
-import NotADecisionBanner from "@/components/NotADecisionBanner";
-import TopBar from "@/components/TopBar";
-import Stamp from "@/components/Stamp";
-import { useLanguage } from "@/components/LangToggle";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import Feedback from "@/components/Feedback";
+import { BalanceChart, FlowChart } from "@/components/ForecastCharts";
+import { useLanguage } from "@/components/Language";
+import SafeToSpend from "@/components/SafeToSpend";
+import { Explanation, Loading, NotADecision, PageHeader, QueryView, Section } from "@/components/ui";
 import { fetchForecast, trackEvent } from "@/lib/api";
-import type { ForecastResponse } from "@/lib/api";
-import { FeedbackWidget } from "@/components/FeedbackWidget";
-import { formatBDT, formatDigits, formatModelName, formatFeatureName, formatWrittenDate } from "@/lib/i18n";
+import type { DayForecast, ForecastResponse, ForecastWindow } from "@/lib/api-types";
+import { forecastAssumptions, forecastOutlook } from "@/lib/explain";
+import { formatBDT, formatDayMonth, formatNumber } from "@/lib/i18n";
+import { forecastFeatureName } from "@/lib/labels";
+import { useQuery } from "@/lib/use-query";
 
-export default function ForecastPage() {
+const WINDOWS: readonly ForecastWindow[] = ["latest", "month_end"];
+const HEAVIEST_SHOWN = 3;
+
+function ForecastScreen() {
   const { lang, tr } = useLanguage();
-  const [data, setData] = useState<ForecastResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  // Window preset: latest history, or pinned over month-end days 28–31
-  // (the demo story) via the server-side as_of parameter.
-  const [preset, setPreset] = useState<"latest" | "monthend">("latest");
-
-  const load = useCallback(
-    (which: "latest" | "monthend" = "latest") => {
-      setLoading(true);
-      setError(null);
-      setPreset(which);
-      fetchForecast({
-        horizon_days: 14,
-        // Driver explanation sentences follow the UI language.
-        language: lang,
-        // 06-27 → window Jun 28–Jul 11: covers month-end days 28–31.
-        ...(which === "monthend" ? { as_of: "2025-06-27" } : {}),
-      })
-        .then((res) => {
-          setData(res);
-          setLoading(false);
-        })
-        .catch(() => {
-          setError(tr("error.title"));
-          setLoading(false);
-        });
-    },
-    [lang, tr],
-  );
+  const router = useRouter();
+  const window: ForecastWindow = useSearchParams().get("window") === "month_end" ? "month_end" : "latest";
+  const forecast = useQuery(window, () => fetchForecast({ window }));
 
   useEffect(() => {
-    load();
-    trackEvent("forecast_viewed", { feature: "forecast" });
-  }, [load]);
+    void trackEvent("forecast_viewed", { feature: "forecast" });
+  }, []);
 
   return (
     <>
-      <TopBar />
-      <main className="space-y-6">
-        <header className="border-b border-rule pb-4 space-y-2">
-          <div className="text-xs font-mono text-ink-muted uppercase tracking-wider flex items-center gap-2">
-            <span>{tr("forecast.headerTag")}</span>
-            <span>•</span>
-            <Stamp variant="muted">{tr("stamp.computed")}</Stamp>
-          </div>
-          <h1 className="font-serif-bn font-bold text-3xl md:text-4xl text-ink tracking-tight">
-            {tr("forecast.title")}
-          </h1>
-          <p className="text-base text-ink-muted leading-relaxed font-hind">
-            {tr("forecast.subtitle")}
-          </p>
-        </header>
-
-        <NotADecisionBanner />
-
-        {error && (
-          <div className="bg-surface/50 border-l-2 border-brickRed border-t border-b border-r border-rule p-5 space-y-3">
-            <p className="font-mono text-sm text-brickRed">{error}</p>
-            <button type="button" onClick={() => load(preset)} className="primary text-xs">
-              {tr("error.retry")}
-            </button>
-          </div>
-        )}
-
-        {loading && !error && (
-          <div className="bg-surface/50 border-t border-b border-rule p-8 text-center">
-            <p className="font-mono text-sm text-ink-muted animate-pulse">
-              {tr("forecast.loading")}
-            </p>
-          </div>
-        )}
-
-        {data && (
+      <PageHeader title={tr("forecast.title")} subtitle={tr("forecast.subtitle")} />
+      <div role="group" aria-label={tr("forecast.window")} className="mb-6 flex flex-wrap gap-2">
+        {WINDOWS.map((option) => (
+          <button
+            key={option}
+            type="button"
+            className="btn"
+            aria-pressed={window === option}
+            onClick={() => router.replace(option === "latest" ? "/forecast" : `/forecast?window=${option}`, { scroll: false })}
+          >
+            {tr(`forecast.window.${option}`)}
+          </button>
+        ))}
+      </div>
+      <QueryView query={forecast}>
+        {(data) => (
           <>
-            {/* Window preset buttons */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => load("latest")}
-                disabled={loading}
-                className={`min-h-[44px] px-3.5 py-1.5 border rounded-[6px] text-xs font-hind transition-colors cursor-pointer ${
-                  preset === "latest"
-                    ? "border-[#0054A6] text-[#0054A6] font-bold bg-[#FFFFFF]"
-                    : "border-[#D8CFBB] text-[#6A6355] bg-[#F1F4F9] hover:border-[#1E1B16]"
-                }`}
-              >
-                {tr("forecast.latestPreset")}
-              </button>
-              <button
-                type="button"
-                onClick={() => load("monthend")}
-                disabled={loading}
-                className={`min-h-[44px] px-3.5 py-1.5 border rounded-[6px] text-xs font-hind transition-colors cursor-pointer ${
-                  preset === "monthend"
-                    ? "border-[#0054A6] text-[#0054A6] font-bold bg-[#FFFFFF]"
-                    : "border-[#D8CFBB] text-[#6A6355] bg-[#F1F4F9] hover:border-[#1E1B16]"
-                }`}
-              >
-                {tr("forecast.monthEndPreset")}
-              </button>
-            </div>
-
-            {/* Chart Ledger Section (no outer rounded card box) */}
-            <div className="bg-surface/50 border-t border-b border-rule p-4 md:p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-rule pb-2">
-                <h2 className="font-serif-bn font-bold text-xl text-ink m-0">
-                  {tr("forecast.title")}
-                </h2>
-                <div className="flex items-center gap-2">
-                  <Stamp variant="muted">{tr("stamp.computed")}</Stamp>
-                  <Stamp variant="ink">
-                    {data.net_source === "anchor"
-                      ? tr("forecast.netSourceAnchor")
-                      : data.net_source === "difference"
-                        ? tr("forecast.netSourceDifference")
-                        : tr("forecast.netSourceModel")}
-                  </Stamp>
-                </div>
-              </div>
-              <ForecastChart days={data.days} />
-            </div>
-
-            {/* Model Accuracy Ledger Section */}
-            <div className="bg-surface/50 border-t border-b border-rule p-5 space-y-2">
-              <div className="text-xs font-mono text-ink-muted uppercase">
-                {tr("forecast.modelAccuracy")}
-              </div>
-              {data.metrics ? (
-                <div className="text-sm font-hind text-ink flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span>
-                    {formatModelName(data.metrics.model_name, lang)}: {tr("metrics.maeLong")}{" "}
-                    <strong className="font-serif-bn tabular-nums">{formatBDT(data.metrics.mae_bdt, lang)}</strong>{" "}
-                    {tr("common.taka")}
-                  </span>
-                  <span className="text-rule">·</span>
-                  <span>
-                    {formatModelName(data.metrics.baseline_name, lang)}: {tr("metrics.maeLong")}{" "}
-                    <strong className="font-serif-bn tabular-nums">{formatBDT(data.metrics.baseline_mae_bdt, lang)}</strong>{" "}
-                    {tr("common.taka")}
-                  </span>
-                  <span className="text-rule">·</span>
-                  <Stamp variant="ink">
-                    +{formatDigits(String(data.metrics.improvement_pct), lang)}% {tr("metrics.improvement")}
-                  </Stamp>
-                  {data.metrics.net_mae_bdt != null && (
-                    <>
-                      <span className="text-rule">·</span>
-                      <span>
-                        {tr("metrics.net")}: MAE{" "}
-                        <strong className="font-serif-bn tabular-nums">
-                          {formatBDT(data.metrics.net_mae_bdt, lang)}
-                        </strong>
-                        {data.metrics.net_baseline_name
-                          ? ` vs ${formatModelName(data.metrics.net_baseline_name, lang)}`
-                          : ""}
-                        {data.metrics.net_improvement_pct != null
-                          ? ` (+${formatDigits(String(data.metrics.net_improvement_pct), lang)}%)`
-                          : ""}
-                      </span>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs font-mono text-ink-muted">{tr("forecast.noMetrics")}</p>
-              )}
-            </div>
-
-            {/* Day-by-Day Table (strict column alignment: numbers right-aligned, text left) */}
-            <div className="bg-surface/50 border-t border-b border-rule p-4 md:p-6 space-y-4">
-              <div className="flex items-baseline justify-between border-b border-rule pb-2">
-                <h2 className="font-serif-bn font-bold text-xl text-ink m-0">
-                  {tr("forecast.table")}
-                </h2>
-                <span className="text-xs font-mono text-ink-muted uppercase">
-                  {tr("forecast.tableSub")}
-                </span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-rule text-xs font-mono text-ink-muted uppercase">
-                      <th className="py-2.5 text-left">{tr("forecast.days")}</th>
-                      <th className="py-2.5 text-right">{tr("forecast.inflow")}</th>
-                      <th className="py-2.5 text-right">{tr("forecast.outflow")}</th>
-                      <th className="py-2.5 text-right">{tr("forecast.net")}</th>
-                      <th className="py-2.5 text-right">{tr("forecast.balance")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-rule font-hind">
-                    {data.days.map((day) => (
-                      <tr
-                        key={day.date}
-                        className={day.is_pressure_day ? "bg-brickRed/5" : ""}
-                      >
-                        <td className="py-2 font-mono text-xs text-ink whitespace-nowrap text-left">
-                          {formatWrittenDate(day.date, lang)}
-                          {day.is_pressure_day && (
-                            <span className="ml-2 inline-block">
-                              <Stamp variant="warn">{tr("forecast.pressureBadge")}</Stamp>
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 font-serif-bn font-bold text-[#0054A6] text-right tabular-nums">
-                          {formatBDT(day.predicted_inflow_bdt, lang)}
-                        </td>
-                        <td className="py-2 font-serif-bn font-bold text-brickRed text-right tabular-nums">
-                          {formatBDT(day.predicted_outflow_bdt, lang)}
-                        </td>
-                        <td className="py-2 font-serif-bn text-right tabular-nums">
-                          {formatBDT(day.predicted_net_bdt, lang)}
-                        </td>
-                        <td className="py-2 font-serif-bn font-bold text-ink text-right tabular-nums">
-                          {day.predicted_balance_bdt === null
-                            ? "—"
-                            : formatBDT(day.predicted_balance_bdt, lang)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-rule ledger-double-bottom text-xs font-mono text-ink-muted">
-                      <td colSpan={5} className="py-2 text-right">
-                        {formatDigits(String(data.days.length), lang)} {lang === "bn" ? "দিনের হিসাব অন্তর্ভুক্ত" : "days analyzed in total"}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-
-            {/* Top SHAP Drivers */}
-            {data.drivers && data.drivers.length > 0 && (
-              <div className="bg-[#F1F4F9] border border-[#D8CFBB] rounded-[6px] p-5 md:p-6 space-y-3">
-                <div className="flex items-center justify-between border-b border-[#D8CFBB] pb-2">
-                  <h3 className="font-serif-bn font-bold text-lg text-[#1E1B16] m-0">
-                    {tr("forecast.driversTitle")}
-                  </h3>
-                  <Stamp variant="blue">{tr("forecast.driversBadge")}</Stamp>
-                </div>
-                <div className="divide-y divide-[#D8CFBB] font-hind text-sm">
-                  {data.drivers.map((driver, idx) => (
-                    <div key={idx} className="py-2.5 flex items-baseline justify-between gap-2">
-                      <div className="space-y-0.5 text-left">
-                        <div className="font-bold text-[#1E1B16]">
-                          {formatFeatureName(driver.feature, lang)}
-                        </div>
-                        <div className="text-xs text-[#6A6355]">
-                          {driver.detail || (driver.direction === "increases" ? tr("forecast.increasesOutflow") : tr("forecast.decreasesOutflow"))}
-                        </div>
-                      </div>
-                      <span className="tab-leader hidden sm:inline-block" />
-                      <div className="font-serif-bn font-bold text-sm whitespace-nowrap text-right tabular-nums">
-                        <span className={driver.direction === "increases" ? "text-brickRed" : "text-[#0054A6]"}>
-                          {driver.direction === "increases" ? "+" : "-"}
-                          {formatBDT(driver.impact_bdt, lang)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            {window === "month_end" && data.generated_from && (
+              <p className="mb-6 text-sm text-muted">
+                {tr("forecast.monthEndNote", { date: formatDayMonth(data.generated_from, lang) })}
+              </p>
             )}
-
-            {/* 3-Layer Provenance */}
-            {data.provenance && (
-              <InsightCard provenance={data.provenance} />
-            )}
-
-            {/* Feedback Loop */}
-            <FeedbackWidget feature="forecast" language={lang} />
-
-            {/* Next Action Link */}
-            <div className="p-4 bg-[#F1F4F9] border border-[#D8CFBB] rounded-[6px] flex items-center justify-between">
-              <span className="font-hind text-sm text-[#6A6355]">
-                {tr("forecast.planSavingsPrompt")}
-              </span>
-              <Link
-                href="/plan"
-                className="text-sm font-semibold text-[#0054A6] hover:text-[#003E7E] underline underline-offset-4 decoration-[#0054A6]/60 transition-colors font-hind"
-              >
-                {tr("nav.plan")} →
-              </Link>
-            </div>
+            <Forecast data={data} />
           </>
         )}
-      </main>
+      </QueryView>
+      <NotADecision />
     </>
+  );
+}
+
+function Forecast({ data }: { data: ForecastResponse }) {
+  const { lang, tr } = useLanguage();
+  const { days, range, metrics, drivers } = data;
+  return (
+    <>
+      <div className="pb-7">
+        <SafeToSpend forecast={data} detailed />
+      </div>
+
+      <section className="space-y-8 border-t border-rule py-7">
+        <div>
+          <BalanceChart days={days} bufferBdt={data.safety_buffer_bdt} />
+          {range && (
+            <p className="mt-3 text-sm text-muted">
+              {tr("forecast.rangeNote", {
+                measured: formatNumber(range.measured_coverage_pct, lang),
+                target: formatNumber(range.target_coverage_pct, lang),
+              })}
+            </p>
+          )}
+        </div>
+        <FlowChart days={days} />
+      </section>
+
+      <Section title={tr("forecast.tightTitle")}>
+        <TightDays days={days} />
+        {data.month_end_lift_pct > 0 && (
+          <p className="mt-4 text-sm text-muted">
+            {tr("forecast.monthEndLift", { percent: formatNumber(data.month_end_lift_pct, lang) })}
+          </p>
+        )}
+      </Section>
+
+      <Section title={tr("forecast.table")}>
+        <DayTable days={days} />
+      </Section>
+
+      {drivers.length > 0 && (
+        <Section title={tr("forecast.drivers")} note={tr("forecast.driversNote")}>
+          <ul className="space-y-2">
+            {drivers.map((driver) => (
+              <li key={driver.feature} className="flex flex-wrap justify-between gap-x-4">
+                <span>{forecastFeatureName(driver.feature, lang)}</span>
+                <span className="tabular text-muted">
+                  {tr(driver.direction === "increases" ? "forecast.raises" : "forecast.lowers", {
+                    amount: formatBDT(Math.abs(driver.impact_bdt), lang),
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {metrics && (
+        <Section title={tr("forecast.accuracy")}>
+          <p>
+            {tr("forecast.accuracyBody", {
+              model: formatBDT(metrics.mae_bdt, lang),
+              baseline: formatBDT(metrics.baseline_mae_bdt, lang),
+            })}
+          </p>
+        </Section>
+      )}
+
+      <Explanation reason={[forecastOutlook(data, lang)]} assumption={forecastAssumptions(data, lang)} />
+      <Link href="/plan" className="btn mb-6">
+        {tr("forecast.next")}
+      </Link>
+      <Feedback feature="forecast" />
+    </>
+  );
+}
+
+/** Days that may break the buffer; when there are none, the days that will cost the most. */
+function TightDays({ days }: { days: DayForecast[] }) {
+  const { lang, tr } = useLanguage();
+  const tight = days.filter((day) => day.is_pressure_day);
+  if (tight.length > 0) {
+    return (
+      <ul className="divide-y divide-rule">
+        {tight.map((day) => (
+          <li key={day.date} className="border-l-4 border-l-alert py-2.5 pl-3">
+            <strong>{formatDayMonth(day.date, lang)}</strong>
+            <span className="block text-sm">{tr(`forecast.tight.${day.pressure_reason ?? "below_buffer"}`)}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  const heaviest = [...days]
+    .sort((a, b) => b.predicted_outflow_bdt - a.predicted_outflow_bdt)
+    .slice(0, HEAVIEST_SHOWN);
+  return (
+    <>
+      <p>{tr("forecast.noTight")}</p>
+      <ul className="mt-3 space-y-1.5">
+        {heaviest.map((day) => (
+          <li key={day.date} className="tabular flex justify-between gap-4">
+            <span>{formatDayMonth(day.date, lang)}</span>
+            {formatBDT(day.predicted_outflow_bdt, lang)}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function DayTable({ days }: { days: DayForecast[] }) {
+  const { lang, tr } = useLanguage();
+  const cell = "py-2 pl-4 text-right whitespace-nowrap";
+  return (
+    <div tabIndex={0} role="group" aria-label={tr("forecast.table")} className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-muted">
+          <tr className="border-b border-ink">
+            <th scope="col" className="py-2 text-left font-semibold">
+              {tr("forecast.day")}
+            </th>
+            {(["forecast.in", "forecast.out", "forecast.fee", "forecast.net", "forecast.balance", "forecast.rangeBand"] as const).map(
+              (key) => (
+                <th key={key} scope="col" className={`${cell} font-semibold`}>
+                  {tr(key)}
+                </th>
+              ),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((day) => (
+            <tr key={day.date} className="border-b border-rule">
+              <th scope="row" className="py-2 text-left font-normal whitespace-nowrap">
+                {formatDayMonth(day.date, lang)}
+                {day.is_pressure_day && <strong className="block text-xs text-alert">{tr("forecast.tightDay")}</strong>}
+              </th>
+              <td className={cell}>{formatBDT(day.predicted_inflow_bdt, lang)}</td>
+              <td className={cell}>{formatBDT(day.predicted_outflow_bdt, lang)}</td>
+              <td className={cell}>{formatBDT(day.predicted_fee_bdt, lang)}</td>
+              <td className={cell}>{formatBDT(day.predicted_net_bdt, lang)}</td>
+              <td className={`${cell} font-semibold`}>
+                {day.predicted_balance_bdt === null ? "—" : formatBDT(day.predicted_balance_bdt, lang)}
+              </td>
+              <td className={`${cell} text-muted`}>
+                {day.balance_low_bdt === null || day.balance_high_bdt === null
+                  ? "—"
+                  : `${formatBDT(day.balance_low_bdt, lang)} – ${formatBDT(day.balance_high_bdt, lang)}`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function ForecastPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <ForecastScreen />
+    </Suspense>
   );
 }
