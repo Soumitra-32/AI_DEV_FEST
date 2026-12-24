@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Icon from "@/components/icons";
 import { useLanguage } from "@/components/Language";
-import { Ledger, LedgerRow, PageHeader, QueryView, Section } from "@/components/ui";
+import { Card, FactRow, Facts, Loading, PageHeader, QueryView } from "@/components/ui";
 import { fetchHealth, fetchMetrics } from "@/lib/api";
 import type {
   CustomerImpactSummary,
@@ -23,16 +24,26 @@ export default function MetricsPage() {
   const health = useQuery("health", fetchHealth);
   return (
     <>
-      <PageHeader title={tr("metrics.title")} subtitle={tr("metrics.subtitle")} />
+      <PageHeader title={tr("metrics.title")} note={tr("metrics.subtitle")}>
       {health.data?.database.available && (
-        <p className="mb-7 bg-block p-4 text-sm">
+        <p className="mt-2 max-w-3xl text-sm text-muted">
           {tr("metrics.synthetic", {
             users: formatNumber(health.data.database.users, lang),
             transactions: formatNumber(health.data.database.transactions, lang),
           })}
         </p>
       )}
-      <QueryView query={metrics}>{(data) => <Results metrics={data} />}</QueryView>
+      </PageHeader>
+      <QueryView
+        query={metrics}
+        loading={
+          <div className="card">
+            <Loading figure rows={6} />
+          </div>
+        }
+      >
+        {(data) => <Results metrics={data} />}
+      </QueryView>
     </>
   );
 }
@@ -41,43 +52,43 @@ function Results({ metrics }: { metrics: MetricsResponse }) {
   const { tr } = useLanguage();
   const { fairness_summary: fairness, goal_backtest: goals, forecast_range: range, customer_impact: usage } = metrics;
   return (
-    <>
+    <div className="cards lg:grid-cols-2">
       <Verdicts metrics={metrics} />
-      <Section title={tr("metrics.forecast")} note={tr("metrics.forecastNote")}>
+      <Card title={tr("metrics.forecast")} note={tr("metrics.forecastNote")}>
         <ComparisonTable
           rows={metrics.forecast.filter((row) => row.metric === "mae_bdt")}
           name={(row) => (row.flow ? tr(`metrics.flow.${row.flow}`) : row.metric)}
         />
-      </Section>
+      </Card>
       {range && (
-        <Section title={tr("metrics.range")}>
+        <Card title={tr("metrics.range")}>
           <RangeResult range={range} />
-        </Section>
+        </Card>
       )}
       {fairness && (
-        <Section title={tr("metrics.fairness")}>
+        <Card title={tr("metrics.fairness")} className="lg:col-span-2">
           <Fairness summary={fairness} rows={metrics.fairness} />
-        </Section>
+        </Card>
       )}
       {goals && (
-        <Section title={tr("metrics.goals")}>
+        <Card title={tr("metrics.goals")}>
           <Goals goals={goals} />
-        </Section>
+        </Card>
       )}
-      <Section title={tr("metrics.anomaly")} note={tr("metrics.anomalyNote")}>
+      <Card title={tr("metrics.anomaly")} note={tr("metrics.anomalyNote")}>
         <ComparisonTable rows={metrics.anomaly} name={(row) => tr(ANOMALY_NAMES[row.metric] ?? "metrics.value")} />
-      </Section>
-      <Section title={tr("metrics.signal")}>
+      </Card>
+      <Card title={tr("metrics.signal")}>
         <ComparisonTable
           rows={metrics.signal.filter((row) => row.metric === "auc")}
           name={() => tr("metrics.anomaly.auc")}
         />
-      </Section>
+      </Card>
       <Savings rows={metrics.impact} />
-      <Section title={tr("metrics.usage")}>
+      <Card title={tr("metrics.usage")} className="lg:col-span-2">
         {usage?.has_data ? <Usage usage={usage} /> : <p>{tr("metrics.usageNone")}</p>}
-      </Section>
-    </>
+      </Card>
+    </div>
   );
 }
 
@@ -96,15 +107,17 @@ function Verdicts({ metrics }: { metrics: MetricsResponse }) {
   const count = (value: number) => formatNumber(value, lang);
 
   return (
-    <Section title={tr("metrics.verdicts")}>
-      <ul className="space-y-3">
+    <ul aria-label={tr("metrics.verdicts")} className="cards md:grid-cols-3 lg:col-span-2">
         {spending?.improvement_pct != null && (
-          <Verdict met={spending.improvement_pct > 0}>
+          <Verdict met={spending.improvement_pct > 0} figure={formatPercent(-spending.improvement_pct, lang)}>
             {tr("metrics.verdict.forecast", { percent: count(spending.improvement_pct) })}
           </Verdict>
         )}
         {fairness && (
-          <Verdict met={fairness.target_met}>
+          <Verdict
+            met={fairness.target_met}
+            figure={`${count(fairness.rows_outside_target)} / ${count(fairness.rows)}`}
+          >
             {tr("metrics.verdict.fairness", {
               rows: count(fairness.rows),
               outside: count(fairness.rows_outside_target),
@@ -113,7 +126,7 @@ function Verdicts({ metrics }: { metrics: MetricsResponse }) {
           </Verdict>
         )}
         {goals && (
-          <Verdict met={beatsChance(goals)}>
+          <Verdict met={beatsChance(goals)} figure={`${count(goals.reached)} / ${count(goals.recommended)}`}>
             {tr("metrics.verdict.goals", {
               plans: count(goals.plans),
               recommended: count(goals.recommended),
@@ -122,25 +135,24 @@ function Verdicts({ metrics }: { metrics: MetricsResponse }) {
             })}
           </Verdict>
         )}
-      </ul>
-    </Section>
+    </ul>
   );
 }
 
-function Verdict({ met, children }: { met: boolean; children: ReactNode }) {
+/** `figure` is the number to remember; the sentence under it says what it counts. */
+function Verdict({ met, figure, children }: { met: boolean; figure: string; children: ReactNode }) {
   const { tr } = useLanguage();
   return (
-    <li className={`border-l-4 pl-3 ${met ? "border-accent" : "border-alert"}`}>
-      <strong className={`block text-sm ${met ? "text-accent" : "text-alert"}`}>
+    <li className="card text-sm text-muted">
+      <strong className={`flex items-center gap-1.5 font-semibold ${met ? "text-accent" : "text-alert"}`}>
+        <Icon name={met ? "check" : "alert"} size={18} />
         {tr(met ? "metrics.met" : "metrics.missed")}
       </strong>
+      <span className="my-1 block text-4xl font-semibold tracking-tight text-ink">{figure}</span>
       {children}
     </li>
   );
 }
-
-const CELL = "py-2 pl-4 text-right whitespace-nowrap";
-const HEAD = "text-sm font-semibold text-muted";
 
 function ComparisonTable({ rows, name }: { rows: ModelMetric[]; name: (row: ModelMetric) => string }) {
   const { lang, tr } = useLanguage();
@@ -151,28 +163,26 @@ function ComparisonTable({ rows, name }: { rows: ModelMetric[]; name: (row: Mode
   };
   return (
     <div className="overflow-x-auto">
-      <table className="w-full">
+      <table className="data-table">
         <thead>
-          <tr className="border-b border-ink">
-            <th scope="col" className={`py-2 text-left ${HEAD}`}>
+          <tr>
+            <th scope="col">
               {tr("metrics.measure")}
             </th>
-            <th scope="col" className={`${CELL} ${HEAD}`}>
+            <th scope="col">
               {tr("metrics.model")}
             </th>
-            <th scope="col" className={`${CELL} ${HEAD}`}>
+            <th scope="col">
               {tr("metrics.baseline")}
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={`${row.metric}/${row.flow}`} className="border-b border-rule">
-              <th scope="row" className="py-2 text-left font-normal">
-                {name(row)}
-              </th>
-              <td className={`${CELL} font-semibold`}>{show(row.metric, row.value)}</td>
-              <td className={CELL}>{show(row.metric, row.baseline_value)}</td>
+            <tr key={`${row.metric}/${row.flow}`}>
+              <th scope="row">{name(row)}</th>
+              <td className="font-semibold">{show(row.metric, row.value)}</td>
+              <td>{show(row.metric, row.baseline_value)}</td>
             </tr>
           ))}
         </tbody>
@@ -192,26 +202,26 @@ function RangeResult({ range }: { range: RangeMetrics }) {
   const percent = (value: number) => formatPercent(value, lang, 1);
   return (
     <>
-      <Ledger>
-        <LedgerRow
+      <Facts>
+        <FactRow
           label={tr("metrics.rangeCovered")}
           value={versus(percent(range.coverage_pct), tr("metrics.target", { value: percent(range.target_coverage_pct) }))}
         />
-        <LedgerRow
+        <FactRow
           label={tr("metrics.rangeFloor")}
           value={versus(
             percent(range.floor_held_pct),
             tr("metrics.target", { value: percent(range.target_floor_held_pct) }),
           )}
         />
-        <LedgerRow
+        <FactRow
           label={tr("metrics.rangeWidth")}
           value={versus(
             formatBDT(range.median_width_bdt, lang),
             tr("metrics.withoutModel", { value: formatBDT(range.simple_band_width_bdt, lang) }),
           )}
         />
-      </Ledger>
+      </Facts>
       <p className="mt-3 text-sm text-muted">
         {tr("metrics.rangeBasis", {
           users: formatNumber(range.test_users, lang),
@@ -234,8 +244,9 @@ function Fairness({ summary, rows }: { summary: FairnessSummary; rows: FairnessR
         {tr("metrics.fairnessBody", {
           target: formatNumber(summary.target_gap_pct, lang),
           worst: formatNumber(summary.worst_gap_pct, lang),
-          excluded: formatNumber(summary.excluded_groups, lang),
-          min: formatNumber(summary.min_users_per_group ?? 0, lang),
+          users: formatNumber(summary.users ?? 0, lang),
+          outside: formatNumber(summary.rows_outside_target, lang),
+          real: formatNumber(summary.rows_beyond_chance, lang),
         })}
       </p>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -256,41 +267,40 @@ function Fairness({ summary, rows }: { summary: FairnessSummary; rows: FairnessR
         tabIndex={0}
         role="group"
         aria-label={tr("metrics.fairness")}
-        className="mt-2 max-h-[32rem] overflow-auto border-y border-rule"
+        className="mt-2 max-h-[32rem] overflow-auto border-b border-rule"
       >
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-white">
-            <tr className="border-b border-ink">
-              <th scope="col" className={`py-2 text-left ${HEAD}`}>
-                {tr("metrics.group")}
-              </th>
-              <th scope="col" className={`py-2 pl-4 text-left ${HEAD}`}>
+        <table className="data-table pinned-table">
+          <thead className="sticky top-0 bg-card">
+            <tr>
+              <th scope="col">{tr("metrics.group")}</th>
+              <th scope="col" className="words">
                 {tr("metrics.measure")}
               </th>
-              <th scope="col" className={`${CELL} ${HEAD}`}>
-                {tr("metrics.value")}
-              </th>
-              <th scope="col" className={`${CELL} ${HEAD}`}>
-                {tr("metrics.gap")}
-              </th>
+              <th scope="col">{tr("metrics.value")}</th>
+              <th scope="col">{tr("metrics.gap")}</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((row) => (
-              <tr key={`${row.dimension}/${row.group}/${row.metric}/${row.band}`} className="border-b border-rule">
-                <th scope="row" className="py-2 text-left font-normal">
-                  {groupName(row.dimension, row.group, lang)}
-                </th>
-                <td className="min-w-40 py-2 pl-4">
+              <tr key={`${row.dimension}/${row.group}/${row.metric}/${row.band}`}>
+                <th scope="row">{groupName(row.dimension, row.group, lang)}</th>
+                <td className="words min-w-28 sm:min-w-40">
                   {fairnessMetricName(row.metric, lang)}
                   {row.band && `: ${bandName(row.band, lang)}`}
                 </td>
-                <td className={CELL}>
-                  {row.metric.endsWith("_bdt") ? formatBDT(row.value, lang) : formatPercent(row.value, lang, 1)}
+                <td className="whitespace-nowrap">
+                  {formatPercent(row.value, lang, 1)}
+                  {row.error_bdt !== null && (
+                    <span className="block text-xs text-muted">{formatBDT(row.error_bdt, lang)}</span>
+                  )}
                 </td>
-                <td className={CELL}>
+                <td className="whitespace-nowrap">
                   {formatPercent(row.relative_gap_pct, lang, 1)}
-                  {isOutside(row) && <strong className="block text-xs text-alert">{tr("metrics.outside")}</strong>}
+                  {isOutside(row) && (
+                    <strong className={`block text-xs ${row.beyond_chance ? "text-alert" : "text-muted"}`}>
+                      {tr(row.beyond_chance ? "metrics.outside" : "metrics.outsideByLuck")}
+                    </strong>
+                  )}
                 </td>
               </tr>
             ))}
@@ -312,17 +322,17 @@ function Goals({ goals }: { goals: GoalBacktest }) {
     tr("metrics.goalsRow", { recommended: formatNumber(recommended, lang), reached: formatNumber(reached, lang) });
   return (
     <>
-      <Ledger>
-        <LedgerRow
+      <Facts>
+        <FactRow
           label={tr("metrics.goalsReachable")}
           value={tr("metrics.goalsReachableRow", {
             plans: formatNumber(goals.plans, lang),
             reachable: formatNumber(goals.reachable, lang),
           })}
         />
-        <LedgerRow label={tr("metrics.goalsPlanner")} value={result(goals.recommended, goals.reached)} />
-        <LedgerRow label={tr("metrics.goalsNaive")} value={result(goals.naive_recommended, goals.naive_reached)} />
-      </Ledger>
+        <FactRow label={tr("metrics.goalsPlanner")} value={result(goals.recommended, goals.reached)} />
+        <FactRow label={tr("metrics.goalsNaive")} value={result(goals.naive_recommended, goals.naive_reached)} />
+      </Facts>
       <p className="mt-4 text-sm text-muted">{tr("metrics.goalsBody")}</p>
     </>
   );
@@ -336,7 +346,7 @@ function Savings({ rows }: { rows: ModelMetric[] }) {
   const high = amount("avg_assumed_fee_saving_high_bdt_per_month");
   if (full === undefined || low === undefined || high === undefined) return null;
   return (
-    <Section title={tr("metrics.savings")}>
+    <Card title={tr("metrics.savings")}>
       <p>
         {tr("metrics.savingsBody", {
           full: formatBDT(full, lang),
@@ -344,7 +354,7 @@ function Savings({ rows }: { rows: ModelMetric[] }) {
           high: formatBDT(high, lang),
         })}
       </p>
-    </Section>
+    </Card>
   );
 }
 
@@ -353,19 +363,19 @@ function Usage({ usage }: { usage: CustomerImpactSummary }) {
   const outOf = (count: number, total: number) =>
     tr("metrics.usage.outOf", { count: formatNumber(count, lang), total: formatNumber(total, lang) });
   return (
-    <Ledger>
-      <LedgerRow label={tr("metrics.usage.helpful")} value={outOf(usage.helpful_responses, usage.total_feedback)} />
-      <LedgerRow
+    <Facts>
+      <FactRow label={tr("metrics.usage.helpful")} value={outOf(usage.helpful_responses, usage.total_feedback)} />
+      <FactRow
         label={tr("metrics.usage.understood")}
         value={outOf(usage.understood_count, usage.understanding_responses)}
       />
-      <LedgerRow
+      <FactRow
         label={tr("metrics.usage.accepted")}
         value={outOf(usage.recommendations_accepted, usage.recommendations_shown)}
       />
-      <LedgerRow label={tr("metrics.usage.completed")} value={formatNumber(usage.actions_completed, lang)} />
-      <LedgerRow label={tr("metrics.usage.plans")} value={formatNumber(usage.savings_plans_created, lang)} />
-      <LedgerRow label={tr("metrics.usage.forecasts")} value={formatNumber(usage.forecast_views, lang)} />
-    </Ledger>
+      <FactRow label={tr("metrics.usage.completed")} value={formatNumber(usage.actions_completed, lang)} />
+      <FactRow label={tr("metrics.usage.plans")} value={formatNumber(usage.savings_plans_created, lang)} />
+      <FactRow label={tr("metrics.usage.forecasts")} value={formatNumber(usage.forecast_views, lang)} />
+    </Facts>
   );
 }

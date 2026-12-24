@@ -17,11 +17,9 @@ export default function SavedGoal({ goal, compact = false }: { goal: Goal; compa
   });
   return (
     <div>
-      <p className="tabular font-semibold">{summary}</p>
-      <div className="mt-2">
-        <Meter percent={progress.percent} label={summary} />
-      </div>
-      <p className="mt-2 text-sm">
+      <p className="mb-2 font-semibold">{summary}</p>
+      <Meter percent={progress.percent} label={summary} />
+      <p className={`mt-2 text-sm ${progress.status === "reached" ? "font-semibold text-accent" : "text-muted"}`}>
         {tr(`goal.status.${progress.status}`, {
           months: formatNumber(progress.monthsLeft, lang),
           monthly: formatBDT(Math.ceil(progress.neededMonthlyBdt), lang),
@@ -75,7 +73,7 @@ function GoalControls({ goal }: { goal: Goal }) {
               setInvalid(false);
             }}
           />
-          <button type="submit" className="btn">
+          <button type="submit" className="btn shrink-0 whitespace-nowrap">
             {tr("goal.addSubmit")}
           </button>
         </div>

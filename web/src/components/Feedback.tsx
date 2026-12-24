@@ -48,7 +48,7 @@ export default function Feedback({ feature }: { feature: FeedbackFeature }) {
 
   if (status === "sent") {
     return (
-      <p role="status" className="border-t border-rule py-5 text-sm">
+      <p role="status" className="text-sm">
         {tr("feedback.thanks")}
       </p>
     );
@@ -66,7 +66,7 @@ export default function Feedback({ feature }: { feature: FeedbackFeature }) {
   };
 
   return (
-    <div className="no-print space-y-3 border-t border-rule py-5">
+    <div className="no-print space-y-3">
       <YesNo question="feedback.title" value={helpful} onChange={setHelpful} />
       {helpful !== null && (
         <>

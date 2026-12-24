@@ -58,8 +58,11 @@ export default function GoalForm({
   onSubmit: (request: GoalRequest) => void;
 }) {
   const { lang, tr } = useLanguage();
-  const [goalText, setGoalText] = useState(goalBdt === null ? "" : formatNumber(goalBdt, lang));
-  const [monthsText, setMonthsText] = useState(months === null ? "" : formatNumber(months, lang));
+  // `null` until someone types: the saved language arrives after the first render, and the digits must follow it.
+  const [typedGoal, setTypedGoal] = useState<string | null>(null);
+  const [typedMonths, setTypedMonths] = useState<string | null>(null);
+  const goalText = typedGoal ?? (goalBdt === null ? "" : formatNumber(goalBdt, lang));
+  const monthsText = typedMonths ?? (months === null ? "" : formatNumber(months, lang));
   const [showErrors, setShowErrors] = useState(false);
   const request = { goalBdt: parseAmount(goalText), months: parseAmount(monthsText) };
   const goalOk = isValidGoal(request.goalBdt);
@@ -72,20 +75,20 @@ export default function GoalForm({
   };
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+    <form onSubmit={submit} noValidate className="grid items-start gap-x-3 gap-y-4 sm:grid-cols-[2fr_1fr_auto]">
       <Field
         label={tr("plan.goal")}
         value={goalText}
-        onChange={setGoalText}
+        onChange={setTypedGoal}
         error={showErrors && !goalOk ? tr("plan.goalError", { max: formatBDT(MAX_GOAL_BDT, lang) }) : null}
       />
       <Field
         label={tr("plan.months")}
         value={monthsText}
-        onChange={setMonthsText}
+        onChange={setTypedMonths}
         error={showErrors && !monthsOk ? tr("plan.monthsError", { max: formatNumber(MAX_MONTHS, lang) }) : null}
       />
-      <button type="submit" className="btn btn-primary sm:justify-self-start">
+      <button type="submit" className="btn btn-primary min-h-12 sm:mt-7">
         {tr("plan.submit")}
       </button>
     </form>

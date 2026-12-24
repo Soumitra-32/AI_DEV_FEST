@@ -3,10 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import GoalForm, { type GoalRequest } from "@/components/GoalForm";
+import Icon from "@/components/icons";
 import { useLanguage } from "@/components/Language";
-import PlanResult from "@/components/PlanResult";
+import PageEnd from "@/components/PageEnd";
+import PlanResult, { MY_GOAL_ID } from "@/components/PlanResult";
 import SavedGoal from "@/components/SavedGoal";
-import { Loading, NotADecision, PageHeader, QueryView, Section } from "@/components/ui";
+import { Card, Loading, PageHeader, QueryView } from "@/components/ui";
 import { fetchGoalTemplates, trackEvent } from "@/lib/api";
 import { useDeviceEntry } from "@/lib/device-store";
 import { isValidGoal, isValidMonths, savedGoalEntry, type SavedGoal as Goal } from "@/lib/goal";
@@ -47,16 +49,24 @@ function PlanScreen() {
   return (
     // Without this the browser holds the list below in place and pushes the answer out of view.
     <div className="[overflow-anchor:none]">
-      <PageHeader title={tr("plan.title")} subtitle={tr("plan.subtitle")} />
-      <GoalForm key={`${goalBdt}/${months}`} goalBdt={goalBdt} months={months} onSubmit={check} />
-
-      <div ref={result} className="mt-8 scroll-mt-4">
-        {goalBdt !== null && months !== null && <PlanResult request={{ goalBdt, months }} onChoose={check} />}
+      <PageHeader title={tr("plan.title")} note={tr("plan.subtitle")} />
+      <div className="cards items-start lg:grid-cols-[1.35fr_1fr]">
+        <div className="cards min-w-0">
+          <div className="card">
+            <GoalForm key={`${goalBdt}/${months}`} goalBdt={goalBdt} months={months} onSubmit={check} />
+          </div>
+          {goalBdt !== null && months !== null && (
+            <div ref={result} className="scroll-mt-4">
+              <PlanResult request={{ goalBdt, months }} onChoose={check} />
+            </div>
+          )}
+        </div>
+        <div className="cards min-w-0">
+          <MyGoal goal={saved} />
+          <Templates onChoose={check} />
+        </div>
       </div>
-
-      <MyGoal goal={saved} />
-      <Templates onChoose={check} />
-      <NotADecision />
+      <PageEnd />
     </div>
   );
 }
@@ -70,14 +80,16 @@ function MyGoal({ goal }: { goal: Goal | null }) {
 
   if (goal) {
     return (
-      <Section title={tr("goal.title")}>
-        <SavedGoal goal={goal} />
-      </Section>
+      <div id={MY_GOAL_ID} className="min-w-0 scroll-mt-4">
+        <Card title={tr("goal.title")}>
+          <SavedGoal goal={goal} />
+        </Card>
+      </div>
     );
   }
   if (!lastGoal) return null;
   return (
-    <p role="status" className="flex flex-wrap items-center gap-x-4 border-t border-rule py-4">
+    <p role="status" className="card flex flex-wrap items-center gap-x-4">
       {tr("goal.removed")}
       <button type="button" className="link-btn" onClick={() => saveGoal(lastGoal)}>
         {tr("state.undo")}
@@ -90,43 +102,39 @@ function Templates({ onChoose }: { onChoose: (request: GoalRequest) => void }) {
   const { lang, tr } = useLanguage();
   const templates = useQuery("goal-templates", fetchGoalTemplates);
   return (
-    <Section title={tr("plan.templates")} note={tr("plan.templatesNote")}>
+    <Card title={tr("plan.templates")} note={tr("plan.templatesNote")}>
       <QueryView query={templates}>
         {(data) => (
-          <ul className="divide-y divide-rule">
-            {data.templates.map((template) => {
-              const label = lang === "bn" ? template.label_bn : template.label_en;
-              return (
-                <li key={template.key} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-                  <div className="min-w-0 flex-1 basis-64">
-                    <h3 className="font-sans text-base">{label}</h3>
-                    <p className="tabular text-sm">
-                      {tr("plan.templateLine", {
-                        amount: formatBDT(template.suggested_goal_bdt, lang),
-                        months: formatNumber(template.default_months, lang),
-                      })}
-                    </p>
-                    <p className="text-sm text-muted">
+          <ul className="divide-y divide-rule border-t border-rule">
+            {data.templates.map((template) => (
+              <li key={template.key}>
+                <button
+                  type="button"
+                  className="row-btn"
+                  onClick={() => onChoose({ goalBdt: template.suggested_goal_bdt, months: template.default_months })}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap justify-between gap-x-3">
+                      <strong className="font-semibold">{lang === "bn" ? template.label_bn : template.label_en}</strong>
+                      <span className="text-sm">
+                        {tr("plan.templateLine", {
+                          amount: formatBDT(template.suggested_goal_bdt, lang),
+                          months: formatNumber(template.default_months, lang),
+                        })}
+                      </span>
+                    </span>{" "}
+                    <span className="mt-0.5 block text-sm text-muted">
                       {lang === "bn" ? template.description_bn : template.description_en}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    aria-label={`${tr("plan.submit")}: ${label}`}
-                    onClick={() =>
-                      onChoose({ goalBdt: template.suggested_goal_bdt, months: template.default_months })
-                    }
-                  >
-                    {tr("plan.submit")}
-                  </button>
-                </li>
-              );
-            })}
+                    </span>
+                  </span>
+                  <Icon name="chevron" size={18} />
+                </button>
+              </li>
+            ))}
           </ul>
         )}
       </QueryView>
-    </Section>
+    </Card>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { fetchExplain, fetchParseGoal, trackEvent } from "@/lib/api";
 import type { ExplainResponse, Lang } from "@/lib/api-types";
 import { isValidGoal, isValidMonths } from "@/lib/goal";
@@ -32,6 +32,7 @@ async function resolve(message: string, language: Lang): Promise<Result> {
 export default function AskBox() {
   const { lang, tr } = useLanguage();
   const inputId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [heard, setHeard] = useState(false);
   const [result, setResult] = useState<Result>({ kind: "idle" });
@@ -55,37 +56,39 @@ export default function AskBox() {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    void ask(text);
+    if (text.trim()) void ask(text);
+    else input.current?.focus();
   };
 
   return (
     <div>
-      <form onSubmit={onSubmit} className="flex flex-wrap gap-2 sm:flex-nowrap">
+      <form onSubmit={onSubmit} className="ask-field">
         <label htmlFor={inputId} className="sr-only">
           {tr("ask.title")}
         </label>
-        <div className="flex w-full gap-2">
-          <input
-            id={inputId}
-            className="field"
-            value={text}
-            maxLength={500}
-            autoComplete="off"
-            placeholder={tr("ask.placeholder")}
-            onChange={(event) => setText(event.target.value)}
-          />
+        <input
+          ref={input}
+          id={inputId}
+          className="min-h-12 w-full bg-transparent px-3.5 placeholder:text-muted focus:outline-none"
+          value={text}
+          maxLength={500}
+          autoComplete="off"
+          placeholder={tr("ask.placeholder")}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <div className="flex items-center justify-between gap-2 p-1.5 pt-0">
           <button
             type="button"
-            className="btn px-3"
-            aria-label={tr(speech.listening ? "ask.stop" : "ask.speak")}
+            className="flex min-h-11 items-center gap-2 rounded-control px-2 text-sm text-muted hover:bg-soft hover:text-ink"
             onClick={speech.listening ? speech.stop : speech.start}
           >
-            <Icon name={speech.listening ? "stop" : "mic"} />
+            <Icon name={speech.listening ? "stop" : "mic"} size={20} />
+            {tr(speech.listening ? "ask.stop" : "ask.speak")}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={result.kind === "working"}>
+            {tr("ask.submit")}
           </button>
         </div>
-        <button type="submit" className="btn w-full whitespace-nowrap sm:w-auto" disabled={!text.trim() || result.kind === "working"}>
-          {tr("ask.submit")}
-        </button>
       </form>
 
       <div aria-live="polite">
@@ -99,12 +102,12 @@ export default function AskBox() {
       </div>
 
       {result.kind === "idle" && (
-        <ul aria-label={tr("ask.examples")} className="mt-2 flex flex-wrap gap-x-5">
+        <ul aria-label={tr("ask.examples")} className="mt-3 flex flex-wrap gap-2">
           {EXAMPLES.map((example) => (
             <li key={example}>
               <button
                 type="button"
-                className="link-btn"
+                className="btn text-left font-medium"
                 onClick={() => {
                   setText(tr(example));
                   void ask(tr(example));
@@ -126,14 +129,14 @@ function GoalFound({ goalBdt, months }: { goalBdt: number; months: number | null
   if (months !== null) query.set("months", String(months));
   const amount = formatBDT(goalBdt, lang);
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 bg-block p-4">
+    <div className="appear mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control bg-soft p-4">
       <p>
         <span className="block text-sm text-muted">{tr("ask.goalFound")}</span>
-        <strong className="tabular">
+        <strong>
           {months === null ? amount : tr("plan.templateLine", { amount, months: formatNumber(months, lang) })}
         </strong>
       </p>
-      <Link href={`/plan?${query}`} className="btn">
+      <Link href={`/plan?${query}`} className="btn btn-primary">
         {tr("ask.checkGoal")}
       </Link>
     </div>
@@ -144,8 +147,8 @@ function Answer({ answer }: { answer: ExplainResponse }) {
   const { lang, tr } = useLanguage();
   const bullets = lang === "bn" ? answer.bullets_bn : answer.bullets_en;
   return (
-    <div className="mt-4 bg-block p-4">
-      <h3 className="font-sans text-sm text-muted">{tr("ask.answer")}</h3>
+    <div className="appear mt-4 rounded-control bg-soft p-4">
+      <h3 className="text-sm text-muted">{tr("ask.answer")}</h3>
       <p className="mt-1">{lang === "bn" ? answer.answer_bn : answer.answer_en}</p>
       {bullets.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
