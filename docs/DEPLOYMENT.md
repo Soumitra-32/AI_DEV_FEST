@@ -7,7 +7,7 @@ Browser → Vercel (Next.js static + SSR, api.ts)
               ↓ NEXT_PUBLIC_API_URL
          Render free tier (uvicorn backend.app.main:app, $PORT)
               ↓ SQLite file (regenerated each deploy, deterministic seeds)
-         LightGBM / IsolationForest / LogReg artifacts (tracked in git)
+         LightGBM / payment-rarity / LogReg artifacts (tracked in git)
 ```
 
 No Postgres, no queue, no cache, no Docker in production. Render builds from
@@ -119,8 +119,8 @@ curl -H "X-Demo-Token: <same token>" https://shonchoy-copilot-api.onrender.com/m
 curl -H "X-Demo-Token: <same token>" https://shonchoy-copilot-api.onrender.com/metrics
 ```
 
-Open the Vercel URL, send one Bangla sentence, and confirm the dashboard fills
-in. Check the browser console + DevTools Network tab for CORS errors — a CORS
+Open the Vercel URL, wait for the safe-to-spend amount on the home screen, then
+ask one Bangla question and confirm an answer appears. Check the browser console + DevTools Network tab for CORS errors — a CORS
 failure almost always means `CORS_ORIGINS` is missing the exact Vercel origin
 (`https`, no trailing slash, no path).
 
@@ -134,7 +134,7 @@ failure almost always means `CORS_ORIGINS` is missing the exact Vercel origin
 | Vercel build fails on `recharts`/`tailwind` | wrong root directory (building repo root) | set Root Directory = `web` |
 | Page loads, requests fail CORS | `CORS_ORIGINS` not updated / wrong scheme | set it to the exact Vercel origin, redeploy Render |
 | 401/403 from the web app | tokens differ between Render and Vercel | make both strings identical |
-| First click feels frozen | free instance spun down | hit `/health` first, or upgrade the plan |
+| Screens stay on "Loading…" or say "We could not load this." at first | free instance spun down | wait a minute and press **Try again**; before a demo, hit `/health` first or upgrade the plan |
 
 ## 5. Local verification (the full gate before pushing)
 
@@ -161,4 +161,4 @@ docker compose up --build    # http://localhost:3000, API on :8000
 
 1. **Rotate the demo token**: it is currently committed in `render.yaml`. Generate a new one, set it in Render dashboard → Environment (`DEMO_AUTH_TOKEN`) AND Vercel (`NEXT_PUBLIC_DEMO_TOKEN`), then replace the yaml value with a placeholder.
 2. **Tighten CORS after the demo**: `allow_origin_regex` currently accepts any http(s) origin (helps on demo networks). Restrict to the Vercel domain when judging ends.
-3. **Morning-of-demo**: verify 3 LLM model IDs, key quotas, `/health: ok`, one spoken sentence → plan computes, backup video ready.
+3. **Morning-of-demo**: verify 3 LLM model IDs, key quotas, `/health: ok`, one spoken goal → **Check this goal** → plan computes, backup video ready.

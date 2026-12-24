@@ -13,24 +13,28 @@ code and covered by tests; measured numbers live in `REPORT.md` §§4–7.
 
 ## Explainability
 
-- Forecast: LightGBM gain + TreeSHAP top drivers per pressure day
+- Forecast: TreeSHAP top drivers, shown as "What moved the spending estimate"
   (`backend/ml/explain.py`, `POST /forecast`).
 - Anomaly: the deviating behavior feature vs the user's own norm
   (`POST /anomalies`).
 - Consistency signal: closed-form SHAP top-3 factors (`POST /credit-readiness`).
 - Savings plan: rule trace — surplus, buffer, arithmetic step by step.
 - Tips: the behavior flag that triggered each tip.
-- Every card separates Prediction / Assumption / Explanation
-  (`docs/LOGIC_CHAIN.md`).
+- API answers separate Prediction / Assumption / Explanation
+  (`docs/LOGIC_CHAIN.md`). On the forecast, savings and money health screens a
+  fold, "How this was worked out", gives the assumptions behind the figures.
 
 ## Fairness
 
-- Gaps computed on held-out TEST users across persona, district, income band
+- Gaps computed on 800 simulated people used for nothing else, across persona, district, income band
   (`backend/ml/fairness.py`, `REPORT.md` §6).
-- Forecast beats the best baseline in all 9 persona/income groups
-  (+15.9% to +67.8%). Anomaly flag gaps reported in absolute points
-  (rare-event artifact documented, not hidden). Band-share gaps honestly
-  reported as unmeasurable at n=75 — re-run gated before any release.
+- The 15% gap target is missed: 46 of 133 comparisons are outside it, 28 of them by
+  more than luck would explain, and the How we test screen lists every one. The
+  forecast serves students and remittance receivers worst, and consistency levels
+  still differ by occupation. Payment flags are inside the limit for every group.
+- Consistency is judged among people paid at the same rhythm, read from their own
+  transactions and never from their occupation.
+- Re-run on real people before any release.
 
 ## Security
 

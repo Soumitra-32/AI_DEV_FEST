@@ -39,14 +39,14 @@ burden, cash-flow volatility and financial literacy in Bangladesh.
 
 | # | Participant | Segment | Direct quote | What changed in Shonchoy |
 |---|-------------|---------|--------------|---------------------------|
-| 1 | Rafika, 34 | Garment worker, Dhaka | *"Every time I take ৳500 out, the agent takes ৳10. It feels like I am paying a tax. My friends say 'digital is safer' but we do not know how to use the app."* | **Fee Switcher** highlights per-agent vs app cash-out cost in taka, with a 7-day total. |
+| 1 | Rafika, 34 | Garment worker, Dhaka | *"Every time I take ৳500 out, the agent takes ৳10. It feels like I am paying a tax. My friends say 'digital is safer' but we do not know how to use the app."* | **Fee Switcher** highlights per-agent vs app cash-out cost in taka, over the last 30 days. |
 | 2 | Tanvir, 41 | Small shop owner, Chittagong | *"Sales come on Friday and Sunday only. The rest of the month I borrow just to keep the shop open. I never know how much I will have on day 20."* | **14-day forecast** with pressure-day highlight and weekday shape; savings plan anchors on the forecast surplus. |
 | 3 | Nadia, 26 | Gig rider, Sylhet | *"My income jumps to ৳12k some days and drops to ৳3k other days. I had a bKash loan just to pay the app commission. I need to see the risk before it happens."* | **Consistency Signal** (educational band only, never a score) + **do-nothing counterfactual** so the user sees the cost of inaction. |
 | 4 | Mariam, 28 | Garment worker, Narayanganj | *"I keep money at home. I do not trust the numbers, and I cannot read a long transaction list. Please just tell me in Bangla what happened."* | **Bangla-first, plain-language narrative** replacing raw transaction tables. |
 | 5 | Karim, 50 | Corner-shop owner, Rajshahi | *"I want to save for my daughter's mahr. But every plan I made was too big and I gave up in two months. Make it small enough that I actually keep it."* | **Savings planner** caps the monthly amount at a safety buffer and lists reduce / delay / switch options instead of a single target. |
 | 6 | Jasmine, 22 | Fresh graduate, freelancer | *"I can read English, but I still do not understand my own spending. If you tell me 'your weekend spending is 20% higher' in my own words, I will act."* | **Plain-language insights** (e.g. "weekend spending +20%") co-crafted with the LLM verbalizer. |
-| 7 | Ferdous, 35 | Rickshaw puller, Old Dhaka | *"I spend ৳40 between the stand and home. Twice a week an agent demands ৳20 to complete the withdrawal. That is more than my transport cost."* | **Fee calculator** on the home screen showing exact taka saved by switching to app transfer. |
-| 8 | Aysha, 30 | Domestic worker, Khulna | *"I get paid every two weeks. I keep a notebook of income but I cannot plan a goal. I want my savings to be real, not a number on a screen."* | **Voice goal input** (web speech) converts spoken Bangla into a goal + months → routes straight to the savings solver. |
+| 7 | Ferdous, 35 | Rickshaw puller, Old Dhaka | *"I spend ৳40 between the stand and home. Twice a week an agent demands ৳20 to complete the withdrawal. That is more than my transport cost."* | **Cash-out fees** on the spending screen, showing the taka paid and the most that app transfers could have saved. |
+| 8 | Aysha, 30 | Domestic worker, Khulna | *"I get paid every two weeks. I keep a notebook of income but I cannot plan a goal. I want my savings to be real, not a number on a screen."* | **Voice goal input** (web speech) converts spoken Bangla into a goal + months, which one press checks against the savings solver. |
 | 9 | Hassan, 29 | Remittance receiver, Chattogram | *"My mother needs money for medicine. I do not want another loan. I just want to set aside a little every month so I never face this again."* | **Goal Copilot** turns a spoken/emergency goal into a smaller, feasible monthly amount with a trade-off. |
 | 10 | Tista, 24 | Student, Mymensingh | *"I have ৳2k from my father every month. I spend ৳300 on snacks. I want to save ৳500 in six months but I do not know if it is possible."* | **Feasibility check**: the savings solver reports whether ৳500/6 months is reachable from the forecast surplus and the cost of doing nothing. |
 
@@ -111,7 +111,7 @@ JOURNEY MAP  ──────────────────────�
 
  DAY / STAGE              THOUGHT (what they feel)          PAIN (where)           PRODUCT MAP
  ────┬───────────────────┬─────────────────────────────────┬───────────────────────┬──────────────────────────
- D-1 Sales / wage day   "Biggest wage of the month!"      Income arrives in cash  /health   (cash-in detected)
+ D-1 Sales / wage day   "Biggest wage of the month!"      Income arrives in cash  /health   (income regularity)
       (hygiene goods)    "I can finally breathe."          & is kept at home       /parse-goal (voice)
  ────┼───────────────────┼─────────────────────────────────┼───────────────────────┼──────────────────────────
  D+2 Everyday             "Where did the ৳200 go?"        Can't read tx list      /chat-explain: Bangla
@@ -125,22 +125,22 @@ JOURNEY MAP  ──────────────────────�
  D+12                         "It's hard now..."           Month-end pressure      /forecast: pressure-day
       (demand)          "Borrowing just to eat."          high on day 28–31       highlight + SHAP drivers
  ────┼───────────────────┼─────────────────────────────────┼───────────────────────┼──────────────────────────
- D+20                       "I should not have bought"     No do-nothing view,     /chat-explain: do-nothing
-      (regret)          "Payday is 8 days away."          no counterfactual       counterfactual shown
+ D+20                       "I should not have bought"     No do-nothing view,     /savings-plan: do-nothing
+      (regret)          "Payday is 8 days away."          no counterfactual       cost shown with the options
  ────┼───────────────────┼─────────────────────────────────┼───────────────────────┼──────────────────────────
- D+28                         "My plan failed again."      No adherence tracking,  /metrics: cohort fairness
-      (give up)         "Maybe apps are a scam."          no sense of progress    audit across 72 slices
+ D+28                         "My plan failed again."      No adherence tracking,  /plan: saved goal, deposits
+      (give up)         "Maybe apps are a scam."          no sense of progress    and whether it is on track
  ────┴───────────────────┴─────────────────────────────────┴───────────────────────┴──────────────────────────
 
 FEATURE → PAIN MAP (one line each)
   14-Day Forecast           → 3.2 volatility          shows *when* money runs out (D+12 → pressure day)
   Fee Switcher              → 3.1 fee burden         taka-per-month fee saved by switching agent→app
   Savings Plan              → 3.3 goal feasibility   realistic monthly amount + trade-offs + do-nothing cost
-  Health Coach              → all three              score 0–100 (cash dependency, savings rate, fee burden, volatility) in Bangla
+  Health Coach              → all three              score 0–100 from five habits (cash dependency, fees, income regularity, balance cushion, shortfall-free days)
   Consistency Signal        → 3.2 volatility         educational band only, never a lending decision
   Goal Voice Input          → 3.3 literacy           spoken Bangla goal with zero reading required
   Chat Explain              → 3.3 literacy           plain-language narrative behind every number
-  Metrics (72 slices)       → all three              fairness gaps visible, not averaged away
+  Metrics (133 slices)      → all three              fairness gaps visible, not averaged away
 ```
 
 ---
@@ -150,7 +150,7 @@ FEATURE → PAIN MAP (one line each)
 | Design assumption before research | Changed to after research |
 |-----------------------------------|---------------------------|
 | Cash-out fee = 1.85% of cash-out | **Confirmed as representative**: 18.50/tk1,000 (agent) vs 9.99/tk1,000 (Nagad app) → model uses a **range with an agent-high and app-low** scenario, not a single point. |
-| 14-day forecast anchors on a trailing average | Anchored on the **user's own trailing-28-day flow** when the model disagrees >15% (the demo backtest showed the model serving −৳5.4k/14d vs user's −৳0.2k) → fallback to `net_source: "anchor"` with provenance. |
+| 14-day forecast anchors on a trailing average | The user's **own 28-day average** is served only when it was clearly closer than the model on their own earlier fortnights → `net_source: "anchor"` with provenance. |
 | Savings plan = single monthly target | Must **retain a safety buffer** and offer reduce/delay/switch, because no participant could sustain a target >2 months. |
 | Raw transaction list as "explanation" | Must replace with **Bangla plain-language narrative** (the #1 request) + a 3-layer Provenance so figures are grounded, not guessed. |
 | Voice input = "nice to have" | **Promoted to core** because 3 of 10 participants (garment worker, domestic worker, student) struggled to read a screen or parse an English prompt. |
@@ -179,7 +179,7 @@ All figures below are externally verified and cited. Sources are listed in §6.1
 |--------|-------|--------|
 | Seasonal poverty (monga) | Income falls sharply in the pre-harvest season; documented deprivation in Rangpur | World Bank Policy Research WP-4923 (Khandker, 2009) |
 | Income seasonality mechanism | Non-salaried personas in the synthetic ledger encode season + weekly + daily instability | `backend/scripts/generate_data.py` `DOC_PATH` |
-| Demo-user backtest | Model −৳5.4k/14d vs user's own trailing −৳0.2k → model bias for low-data corners | `backend/scripts/train_all.py` + serving guard (`net_source: "anchor"`) |
+| Model against the user's own average | Net error over 14 days on held-out people: ৳3,147 for the model, ৳14,334 for the trailing average | `backend/scripts/train_all.py`, `REPORT.md` §4.1 |
 | Account ownership (Global Findex 2024) | **43.3%** of adults (2011: 31.7%); women 33.3% vs men 53.5% (**20.2 pt gap**); poorest 40% **35.5%** | World Bank Global Findex 2025, via FINOBSERVATORY (2025) |
 | Unbanked adults | **~60 million** of Bangladesh's adult population | World Bank Global Findex 2021 (BIGD seminar, 15 Jan 2023) |
 | Unbanked who need help to use accounts | **~60% of the unbanked** | World Bank Global Findex 2021 (BIGD seminar, 15 Jan 2023) |

@@ -6,22 +6,22 @@ Shonchoy Copilot (*সঞ্চয় Copilot*) features rigorous customer-impac
 
 ## 1. Architecture: The Three Evidence Layers
 
-Shonchoy Copilot explicitly separates financial intelligence into three transparent evidence layers across both API responses (`GET /metrics`) and user interface dashboards (`/metrics`):
+Shonchoy Copilot explicitly separates financial intelligence into three transparent evidence layers in the API response (`GET /metrics`). The **How we test** screen (`/metrics`) shows the first two, and from the third only the fee savings, marked as arithmetic and not a measured result:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │  Evidence Layer 1: Model Evaluation & Offline Accuracy                 │
 │  - LightGBM 14-day cash-flow forecast (MAE/RMSE vs trailing baselines) │
-│  - Isolation Forest anomaly detector (Precision, Recall, F1, AUC)      │
+│  - Unusual-payment detector (Precision, Recall, F1, AUC)               │
 │  - Logistic Regression consistency signal (AUC vs chance)              │
-│  - Demographic fairness audit (72 group slices across personas)        │
+│  - Demographic fairness audit (133 group slices across personas)       │
 ├────────────────────────────────────────────────────────────────────────┤
 │  Evidence Layer 2: Product Interaction Data & Customer Impact (Live)   │
 │  - Real feedback: Total feedback, helpfulness rate, understanding rate │
 │  - Recommendation lifecycle: shown → accepted/rejected → completed     │
 │  - Action completion rate = actions completed / accepted               │
 │  - Feature telemetry: savings plans created, forecast & anomaly views  │
-│  - Zero fabrication guarantee: displays "No interaction data" if empty │
+│  - Zero fabrication guarantee: the screen says so if there is none     │
 ├────────────────────────────────────────────────────────────────────────┤
 │  Evidence Layer 3: Simulation & Policy Context (Counterfactual)        │
 │  - Bangladesh Bank 1 Oct 2026 MFS cash-out reform policy simulation    │
@@ -39,7 +39,7 @@ Recommendations are treated as measurable commitments, not passive impressions:
 $$\text{Recommendation Shown} \xrightarrow{\text{User Choice}} \begin{cases} \text{Accepted} \xrightarrow{\text{Execution}} \text{Action Completed} \\ \text{Rejected} \end{cases}$$
 
 ### Actions Supported in UI
-On each recommendation card (such as fee-saving channel switches or month-end budgeting buffers):
+On each tip (`/tips`), such as switching channel to save fees or setting money aside before month end:
 * **`[I will try this / চেষ্টা করব]`**: Emits structured event `recommendation_accepted`.
 * **`[Not for me / আমার জন্য নয়]`**: Emits structured event `recommendation_rejected`.
 * **`[Mark as done / করে ফেলেছি]`**: Emits `recommendation_action_completed` once the user executes the guidance.
@@ -134,4 +134,4 @@ Numbers are aggregated strictly from lines in `events.jsonl` and `feedback.jsonl
 
 ## 5. Demo Mode
 
-A line above the header on every screen says the data is synthetic, in the reader's language. The forecast has two periods: the latest 14 days, and a month-end period that shows how rent and bills cluster around days 28–31.
+Every screen says the data is made up, in the reader's language: at the foot of the left menu on a laptop, and under the app name on a phone. The forecast has two periods: the next 14 days, and 14 days from the 28th, which shows how rent and bills cluster around days 28–31.

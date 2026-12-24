@@ -65,7 +65,7 @@ cited: **cost and distance** of financial services.
 | Bangla-first plain-language narrative | Mariam — "just tell me in Bangla what happened" |
 | Voice goal input (web speech) | Aysha, Tista — cannot read a screen or parse an English prompt |
 | Do-nothing counterfactual | Nadia — "I need to see the risk before it happens" |
-| Cohort fairness audit (72 slices) | Jasmine + team — gaps hidden when averaged away |
+| Cohort fairness audit (133 slices) | Jasmine + team — gaps hidden when averaged away |
 
 ### One-page persona & journey map
 
@@ -95,8 +95,9 @@ Next.js Bangla/English app with voice, backed by FastAPI. Flow: transactions
 explained → health/coach → 14-day forecast with pressure days → savings plan
 with trade-offs → fee-switch suggestion → behavior-triggered tips →
 consistency signal (band, never a score) → do-nothing comparison. Voice on the
-home page parses spoken Bangla into goal + months (`POST /parse-goal`) and
-routes straight into a computed plan.
+home page turns spoken Bangla into words to check, then into a goal + months
+(`POST /parse-goal`) that one press takes to a computed plan. What each screen
+shows is listed in [`docs/web-glossary.md`](./docs/web-glossary.md).
 
 Live endpoints: `GET /health`, `GET /me`, `POST /forecast`,
 `POST /savings-plan`, `POST /anomalies`, `POST /credit-readiness`,
@@ -117,76 +118,118 @@ PII anywhere; request logs carry provider labels only.
 
 ### 4.1 Cash-flow forecast — LightGBM vs baselines (14-day horizon, 75 test users)
 
-Headline = 14-day totals (what the forecast screen shows), complete
-windows only (truncated windows are dropped, so every total covers 14 days):
+Headline = 14-day totals, the figures on the **How we test** screen
+(`backend/ml/artifacts/metrics.json`), complete windows only (truncated windows are dropped, so every total covers 14 days):
 
 | Flow | Model MAE | Seasonal-naive MAE | Trailing-avg MAE | Improvement vs best |
 |---|---|---|---|---|
-| Inflow | 2,407.02 | 13,970.11 | 9,878.65 | **+75.6%** |
-| Outflow | 2,780.92 | 12,252.64 | 6,378.28 | **+56.4%** |
-| Net | 3,435.20 | 20,875.83 | 13,418.24 | **+74.4%** |
+| Inflow | 2,028.97 | 15,243.86 | 11,083.37 | **+81.7%** |
+| Outflow | 2,503.44 | 11,468.80 | 6,108.47 | **+59.0%** |
+| Net | 3,097.91 | 21,421.81 | 14,333.65 | **+78.4%** |
 
 Target (plan §4): ≥15% better than the best baseline on every flow — **met on
-all three** (`target_met: true`, 109,914 scored cells = 7,851 complete
+all three** (`target_met: true`, 145,950 scored cells = 10,425 complete
 windows × 14).
 
-**What changed vs the previous report:** the evaluation now scores complete
-windows only, builds weekday shapes strictly before each window (no
-look-ahead), spreads net additively (no division by signed weekday sums),
-and defines net fee-inclusively everywhere (GAP-04). The net jump (+40% →
-+74%) comes mostly from dropping truncated windows and the fee-consistent
-target, not from a better booster.
+**A scoring fault was fixed.** Earlier reports scored 7,851 windows. Any window
+holding a day without a transaction was treated as missing data and dropped, which
+removed 32% of the validation windows, and most of them for students (62%) and
+remittance receivers (55%). A quiet day now counts as zero, so these figures cannot
+be compared with the ones published before.
 
-**Remaining weak spot:** day-level *outflow* beats the best baseline by only
-+2.6% (model MAE 870 vs 894). Day-level net now wins too (+11.6%: 1,400 vs
-1,583) — the old 7.7× loss was the unstable spread, now fixed — but outflow
-at single-day resolution is the next thing to improve with real data.
+**Old and new on the same people.** Both versions scored on the same 2,625 windows
+from the 75 test users, quiet days included (average error, BDT):
 
-**Serving guard (GAP-01):** the net residual booster is biased for earners
-whose corner has no training mass (demo backtest: model −৳5.4k/14d vs the
-user's own trailing mean −৳0.2k, confirmed across two retrains). When the
-model window total disagrees with the user's own flows beyond 15% (floor
-৳500), the served level falls back to the trailing-28-day anchor with the
-model's weekday shape, and the provenance says so (`net_source: "anchor"`).
-Anchors agree by construction, so the card never contradicts itself; the
-demo plan verifies feasible end-to-end in `test_demo_acceptance.py`.
+| | Previous model | This model | Change |
+|---|---|---|---|
+| Inflow, 14 days | 2,380 | 2,028 | −15% |
+| Outflow, 14 days | 2,665 | 2,512 | −6% |
+| Net, 14 days | 3,343 | 3,086 | −8% |
+| Inflow, single day | 832 | 488 | −41% |
+| Outflow, single day | 822 | 792 | −4% |
+| Running balance, average over the window | 3,475 | 2,853 | −18% |
 
-### 4.2 Anomaly detection — IsolationForest vs fixed-threshold rule
+The test people have now been scored twice: once for the first round of changes and
+once after the income cycle, even spending days and the changes in 4.2 and 4.3 were
+added. Every choice was made on other people, but a second look is still a second look.
 
-27,606 test transactions, 793 injected anomalies, contamination 0.02:
+What changed:
 
-| Metric | IsolationForest | Fixed rule (global cutoff ৳2,487) |
-|---|---|---|
-| Precision | **34.76** | 7.85 |
-| Recall | 20.43 | **16.90** |
-| F1 | **25.73 (+140%)** | 10.72 |
-| AUC | **0.8416 (+37%)** | 0.6122 |
+- **Paydays.** Someone paid on the same dates each month gets their income on those
+  dates, but only if their own past shows it fits better than their weekday pattern
+  (`backend/ml/paydays.py`). This is where the daily and running-balance gains come from.
+- **Income on a fixed cycle.** Money that arrives every 30 days, as remittances and
+  student allowances do here, never falls on the same date twice. Once three payments
+  show a steady gap, the next one is counted on its own day (`backend/ml/habits.py`).
+- **Even spending days.** Spending used to follow each person's weekday averages.
+  There is no weekday pattern in this data, so that only added noise. Weekdays are
+  now used only for people whose own last four weeks they explain better.
+- **Same dates in earlier months** and long-run averages are now inputs, and every
+  taka input is measured against the person's own spending, so one pattern is learned
+  for small and large wallets.
+- **Net is inflow minus outflow minus usual fees.** The separate net model was no
+  more accurate (validation: 3,300 against 3,239) and could contradict the other two,
+  so it was removed.
+
+**Remaining weak spot:** single-day *outflow* beats the best baseline by only
++6.7% (model MAE 793 vs 850). Which day someone spends on is close to random in
+this data: on validation users, knowing the exact 14-day total in advance would
+still leave an error of about 730, against 737 for this model.
+
+**When the model is set aside:** the app serves a person's own 28-day average only
+if, on their own earlier fortnights, it missed by less than 80% of the model's miss.
+The previous check compared signed errors, which cancel out over a pay cycle. In a
+validation run it replaced the model in 71% of forecasts and nearly doubled the error
+of what they were shown (6,445 against 3,360). On the test users, over 225 forecasts,
+the error in the net figure the app shows fell from 6,494 to 2,851 (measured before
+the income cycle was added). The choice is disclosed
+(`net_source: "anchor"`).
+
+### 4.2 Unusual payments — rarity model vs fixed-threshold rule
+
+27,606 test transactions, 793 injected anomalies. The cut-off is the one with the
+best F1 on validation users. The model asks how rare a payment is for that person:
+its size against the top of their usual range for the same kind of payment, how soon it repeats an identical
+payment, and the hour. Its reason on screen is the signal that raised the flag.
+
+| Metric | This model | Previous (isolation forest) | Fixed rule (global cutoff ৳2,487) |
+|---|---|---|---|
+| Precision | **81.75** | 26.72 | 7.85 |
+| Recall | **68.35** | 55.49 | 16.90 |
+| F1 | **74.45** | 36.07 | 10.72 |
+| AUC | **0.8780** | 0.8392 | 0.6122 |
 
 Recall by injected type (the plan §4 claim, as arithmetic):
 
-| Type (count) | Model recall | Rule recall |
-|---|---|---|
-| Rapid repeats (372) | **6.99** | 6.99 |
-| Unusual time (167) | **69.46** | 4.79 |
-| Unusually large (254) | 7.87 | **39.37** |
+| Type (count) | This model | Previous | Fixed rule |
+|---|---|---|---|
+| Rapid repeats (372) | **65.32** | 61.56 | 6.99 |
+| Unusual time (167) | **100.00** | 95.21 | 4.79 |
+| Unusually large (254) | **51.97** | 20.47 | 39.37 |
 
-Honest reading: the rule wins on huge amounts — its home turf, a single
-absolute cutoff is built for that. The model wins big on user-relative
-timing (unusual hour: 69.5 vs 4.8) and ranks far better overall (AUC 0.84
-vs 0.61). Overall recall leads by 3.5pp here, but the margin is thin and
-the rapid-repeat type is tied — a per-user rule tuned on validation users
-matches this precision with higher recall (GAP-07: documented limitation,
-hybrid detector planned). For a companion that must not cry wolf, precision +
-ranking is the right trade — stated here, not hidden.
+Honest reading: about one flag in five or six is an ordinary payment, against three in
+four before. Comparing with the top of someone's usual range instead of the middle
+raised the share of large payments caught from 47% to 52%, and lowered precision from
+83.3 to 81.8. About a third of the unusual payments are still missed, and nearly half of
+the large ones, because a payment four times someone's usual size is often within
+their normal range. On validation users even a model trained on the answers caught
+only about 55% of them. The perfect score on unusual hours says more about the data than
+the model: nobody ordinary in it pays between midnight and 5am. Without the hour
+signal precision is 80.13 and recall 47.29, which is the safer guide to real wallets.
 
 ### 4.3 Consistency signal — LogisticRegression, AUC on held-out users
 
-| Metric | Model | Random baseline |
+| Metric | Model | Baseline: fee share of income alone |
 |---|---|---|
-| AUC (75 test users, 44% positive rate) | **0.8088** | 0.5079 |
+| AUC (75 test users, 44% positive rate) | **0.8377** | 0.6926 |
+
+Guessing gets 0.5; the previous version got 0.7864. Each person is now measured against
+people paid at the same rhythm (steady monthly, uneven monthly, weekly, most days), and
+each rhythm has its own cut-offs. One scale for everyone read how people are paid as how
+consistent they are.
 
 Educational band only (Building / Steady / Strong) with top-3 SHAP factors and
-a "not a lending decision" banner on every view. Labels come from a latent
+"This is not a loan eligibility decision" beside the level. Labels come from a latent
 stability variable + noise + shocks, never from the feature formula
 (anti-circularity, plan §5).
 
@@ -197,7 +240,9 @@ alternative. Measured on all 493 simulated users with cash-outs: mean fee
 **৳222.25/month** on mean cash-out volume ৳12,013.63; Rahim pays **৳335.58**.
 Potential saving at assumed adoption: **৳44–111/month** (20–50% of 222.25).
 Adoption is an assumption, not a measurement — labeled as such everywhere it
-appears, including the app's own fee card.
+appears, including the app's own fee card. The **How we test** screen measures the
+75 test users only, so its figures are a little lower: ৳210.06 if every cash-out
+moved, ৳42–105 at 20–50%.
 
 Goal backtest (75 test users). The app's own planner is asked at the end of
 March and of April for goals of 2%, 5% and 10% of monthly income, and judged on
@@ -227,36 +272,72 @@ instead of the app's planner. Its result (0 of 5) said nothing about the planner
 ## 6. Fairness (plan §10: no group worse than 15% relative gap)
 
 Headline first: **the forecast model beats the best baseline in all 9
-persona/income groups** (+51.9% to +86.0% improvement, complete windows).
+persona/income groups** (+54.7% to +88.2% improvement, complete windows).
 Raw MAE differs widely across groups, but MAE scales with money moved —
-salaried users' MAE (4,305) is ~2× daily-wage users' (2,171) because their
+salaried users' MAE (3,442) is ~1.6× daily-wage users' (2,156) because their
 flows are larger, not because the model serves them worse.
 
 | Persona (test users) | Net MAE | Improvement vs best baseline |
 |---|---|---|
-| daily_wage (16) | 2,170.80 | +63.2% |
-| gig_rider (9) | 2,106.20 | +51.9% |
-| remittance_receiver (4) | 7,371.70 | +77.0% |
-| salaried (19) | 4,305.30 | +86.0% |
-| shopkeeper (23) | 3,859.90 | +60.3% |
-| student (4) | 1,346.30 | +82.8% |
+| daily_wage (16) | 2,156.36 | +62.6% |
+| gig_rider (9) | 2,184.73 | +54.7% |
+| remittance_receiver (4) | 5,784.67 | +82.5% |
+| salaried (19) | 3,441.96 | +88.2% |
+| shopkeeper (23) | 3,664.84 | +61.8% |
+| student (4) | 1,337.97 | +84.5% |
 
 | Income band (test users) | Net MAE | Improvement vs best baseline |
 |---|---|---|
-| high (14) | 4,279.60 | +70.1% |
-| low (31) | 2,430.10 | +76.0% |
-| mid (30) | 4,066.90 | +75.4% |
+| high (14) | 3,865.79 | +73.9% |
+| low (31) | 2,300.08 | +80.1% |
+| mid (30) | 3,564.00 | +79.0% |
 
-Anomaly flag rates are 0.77%–2.75% across personas (max absolute gap
-1.98pp), 0.88%–2.33% across districts (1.44pp), 1.33%–1.89% across income
-bands (0.56pp). Relative gaps look alarming only because the base rates
-are tiny — a textbook rare-event artifact, reported here in absolute points.
+**The 15% target is missed.** The **How we test** screen shows the full audit: 46 of
+133 comparisons are outside it, the largest gap is 127%, and 28 of the 46 are larger
+than luck would explain.
 
-Consistency-signal band shares vary widely, but with 75 test users spread
-over 10 districts some cells hold 1–4 users — noise dominates. Stated
-plainly: this demo cannot clear a 15% bar on band shares, and we do not
-claim it. Required follow-up with real data: larger cohorts, then re-run
-this exact table before any release (governance gate, §9).
+How the audit is measured changed, so these counts cannot be set beside the 46 of 72
+published before:
+
+- It uses 800 people generated only for this check. With the 75 test users most groups
+  held about ten people, and luck alone gave gaps well over 15%.
+- A forecast error is a share of the money a person moves, not taka. Someone who earns
+  twice as much has about twice the taka error from an equally good forecast. The taka
+  error stays beside it.
+- A group is compared with the best group of the same kind. Before, a district was
+  compared with the best single occupation, which no mixed district can match.
+- The true share of unusual payments is no longer counted as a comparison. It
+  describes the data, not the model.
+- A gap says whether it is larger than 95% of those seen when the same people's group
+  labels are shuffled. The verdict ignores this: over 15% is a miss either way.
+
+The old and new models under the new rules, on the same 800 people. Payment flags are
+left out because the previous flag model was not re-run on them:
+
+| 114 comparisons | Previous models | These models |
+|---|---|---|
+| Outside 15% | 47 | 46 |
+| Of those, larger than luck | 32 | 28 |
+| Largest gap in forecast error | 131% | 127% |
+| Largest gap in consistency levels | 80% | 66% |
+
+Under the old rules, on the same 75 test users as before, the count goes from 46 to
+39 of 72, and the largest gap stays at 131%.
+
+So the models are only a little more even than before. What remains is mostly:
+
+- **Students and remittance receivers.** The 14-day net error is 41% and 38% of the
+  money they move, against 18–23% for the other occupations. A few large payments make
+  up most of their money, and their timing is hard to foresee.
+- **Consistency levels.** "Strong" goes to 52% of remittance receivers and 22% of daily
+  wage workers.
+- **Payment flags** are within the limit for every group.
+
+On the 75 test users, flag rates are 2.2%–2.9% across occupations (max absolute gap
+0.7pp), 1.7%–2.9% across districts (1.2pp) and 2.2%–2.6% across income bands (0.4pp).
+
+This demo does not clear the 15% bar and we do not claim it. Required follow-up:
+re-run the audit on real people before any release (governance gate, §9).
 
 ## 7. Responsible AI & security (guideline §14)
 
@@ -275,8 +356,9 @@ this exact table before any release (governance gate, §9).
 - **Number grounding:** every figure in LLM output is checked against the
   structured context; failures fall back to templates (observed live).
 - **Human oversight & transparency:** reduce/delay/switch only, do-nothing
-  option with cost, user confirms everything; Prediction/Assumption/Explanation
-  on every card. No lending, approve/deny, or auto-transfer anywhere.
+  option with cost, user confirms everything; the API separates
+  Prediction/Assumption/Explanation, and the forecast, savings and money health
+  screens fold the assumptions under "How this was worked out". No lending, approve/deny, or auto-transfer anywhere.
 - **Live black-box probe:** `backend/scripts/security_probe.py` —
   **34/34 passed** (auth ×5, injection ×10, banned-output ×6, grounding ×2,
   validation ×9, rate-limit, privacy).
